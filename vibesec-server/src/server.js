@@ -6,6 +6,7 @@ import helmet from 'helmet';
 import { Server as SocketIOServer } from 'socket.io';
 import { prisma } from './config/prisma.js';
 import { getGeminiModelChain, isGeminiConfigured } from './config/gemini.js';
+import authRouter from './routes/authRoutes.js';
 import { sendError, sendSuccess } from './utils/apiResponse.js';
 
 const PORT = Number(process.env.PORT || 4000);
@@ -30,6 +31,8 @@ app.use(
   })
 );
 app.use(express.json({ limit: '2mb' }));
+
+app.use('/api/auth', authRouter);
 
 app.get('/api/health', async (_req, res) => {
   let dbStatus = 'disconnected';

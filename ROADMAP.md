@@ -8,14 +8,14 @@ Panduan pengerjaan bertahap (**1 halaman atau 1 modul fitur per sesi**) untuk me
 
 | Metrik | Status |
 | :--- | :--- |
-| **Total Progres** | **1 / 29 Sesi Selesai (3%)** |
-| **Terakhir Selesai** | **Sesi 01** — Fondasi Monorepo, Design System, Landing Page (`02`), Prisma Schema & Migrasi MySQL |
-| **Target Berikutnya** | **Sesi 02** — Backend Auth Inti (`authMiddleware`, `otpRateLimiter`, Request OTP, Email Template) |
+| **Total Progres** | **2 / 29 Sesi Selesai (7%)** |
+| **Terakhir Selesai** | **Sesi 02** — Backend Auth Inti (`authMiddleware`, `otpRateLimiter`, `POST /api/auth/register/request-otp`, Template Email OTP Figma 11) |
+| **Target Berikutnya** | **Sesi 03** — Backend Auth Lanjutan (`verify-otp`, `complete-register`, `login`, `GET /api/auth/me`, & `quotaMiddleware`) |
 
 | Fase | Progres | Status |
 | :--- | :---: | :--- |
 | **Fase A — Fondasi Monorepo, Database & Halaman Utama** | 1 / 1 | ✅ SELESAI |
-| **Fase B — Autentikasi, OTP Email & Reset Password** | 0 / 7 | ⏳ BELUM |
+| **Fase B — Autentikasi, OTP Email & Reset Password** | 1 / 7 | 🔄 SEDANG DIKERJAKAN |
 | **Fase C — Dashboard, Manajemen Proyek & WebSocket Room** | 0 / 6 | ⏳ BELUM |
 | **Fase D — Target Uji Terkontrol & Core Local DAST Agent** | 0 / 4 | ⏳ BELUM |
 | **Fase E — 5 Modul Aturan OWASP Top 10 di `vibesec-agent`** | 0 / 5 | ⏳ BELUM |
@@ -30,7 +30,7 @@ Panduan pengerjaan bertahap (**1 halaman atau 1 modul fitur per sesi**) untuk me
 - [x] `✅ SELESAI` **Sesi 01:** Update PRD `v2.1.0`, setup monorepo NPM Workspaces, Design System Figma (`01`), **Public Landing Page (`02`)** di `/`, Prisma 6 schema, seeder & migrasi MySQL (`init_vibesec`).
 
 ## Fase B — Autentikasi, OTP Email & Reset Password
-- [ ] `⏳ BELUM` **Sesi 02:** Backend Auth Inti — `authMiddleware.js` (JWT + `token_version`), `otpRateLimiter.js`, `POST /api/auth/register/request-otp`, dan template HTML Email OTP (`Figma 11`).
+- [x] `✅ SELESAI` **Sesi 02:** Backend Auth Inti — `authMiddleware.js` (JWT + `token_version`), `otpRateLimiter.js`, `POST /api/auth/register/request-otp`, dan template HTML Email OTP (`Figma 11`).
 - [ ] `⏳ BELUM` **Sesi 03:** Backend Auth Lanjutan — `verify-otp`, `complete-register`, `login`, `GET /api/auth/me`, serta `quotaMiddleware.js` (reset `00:00 WIB` + batas 1 sesi scan aktif).
 - [ ] `⏳ BELUM` **Sesi 04:** Backend Reset Password — `forgot-password`, `verify-reset-otp`, `reset-password` (opsi cabut sesi perangkat lain + email notifikasi perubahan password `Figma 22b`).
 - [ ] `⏳ BELUM` **Sesi 05:** Frontend `AuthContext.jsx`, `AuthSplitLayout.jsx`, & halaman **Login (`Figma 07`)** terhubung penuh ke Backend.
