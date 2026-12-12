@@ -1,0 +1,17 @@
+{
+  "name": "vulnerable-test-app-backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Aplikasi Dummy Rentan (Backend :5000, bound to 127.0.0.1 only) khusus pengujian akurasi & demo sidang TA VibeSec",
+  "scripts": {
+    "dev": "nodemon src/server.js",
+    "start": "node src/server.js"
+  },
+  "dependencies": {
+    "express": "^5.1.0"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.10"
+  }
+}
