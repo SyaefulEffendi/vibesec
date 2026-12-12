@@ -1,0 +1,27 @@
+{
+  "name": "vibesec-monorepo",
+  "version": "2.1.0",
+  "private": true,
+  "description": "VibeSec — Sistem Audit Keamanan Aplikasi Web Lokal (Pure DAST / Black-Box berbasis OWASP Top 10)",
+  "workspaces": [
+    "vibesec-web",
+    "vibesec-server",
+    "vibesec-agent",
+    "vulnerable-test-app/frontend",
+    "vulnerable-test-app/backend"
+  ],
+  "scripts": {
+    "dev:web": "npm run dev --workspace=vibesec-web",
+    "dev:server": "npm run dev --workspace=vibesec-server",
+    "agent": "npm run start --workspace=vibesec-agent --",
+    "dev:test-fe": "npm run dev --workspace=vulnerable-test-app/frontend",
+    "dev:test-be": "npm run dev --workspace=vulnerable-test-app/backend",
+    "db:generate": "npm run db:generate --workspace=vibesec-server",
+    "db:migrate": "npm run db:migrate --workspace=vibesec-server",
+    "db:seed": "npm run db:seed --workspace=vibesec-server",
+    "build:web": "npm run build --workspace=vibesec-web"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
