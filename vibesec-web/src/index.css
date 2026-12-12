@@ -1,0 +1,128 @@
+@import "tailwindcss";
+
+@theme {
+  /* VibeSec Neo-Brutalist Design System (Figma 01 — Design System & Foundations) */
+  --color-ink: #191A23;
+  --color-ink-soft: #2A2B36;
+  --color-signal: #B9FF66;
+  --color-surface: #FFFFFF;
+  --color-canvas: #F6F6F8;
+  --color-finding: #FE6B6B;
+  --color-violet: #6C5CE7;
+  --color-muted: #5C5E6B;
+  --color-subtle: #9A9CA8;
+  --color-line: #D9DAE0;
+
+  --font-sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  --shadow-brutal-sm: 2px 2px 0px 0px #191A23;
+  --shadow-brutal-md: 4px 4px 0px 0px #191A23;
+  --shadow-brutal-card: 6px 6px 0px 0px #191A23;
+  --shadow-brutal-lg: 8px 8px 0px 0px #191A23;
+  --shadow-brutal-lime: 4px 4px 0px 0px #B9FF66;
+}
+
+@property --value {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+  }
+
+  :where(a:any-link, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 3px solid var(--color-ink);
+    outline-offset: 2px;
+  }
+
+  .surface-dark :where(a:any-link, button, [tabindex]):focus-visible {
+    outline-color: var(--color-signal);
+  }
+}
+
+/* Visually hidden accessible utility */
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+/* Accessible native <progress> Score Gauge Ring (Figma 01 & 05) */
+.vibesec-progress-ring-wrapper {
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+
+progress.vibesec-progress-ring {
+  --size: 150px;
+  --thickness: 16px;
+  --track-color: #2A2B36;
+  --fill-color: #B9FF66;
+  width: var(--size);
+  height: var(--size);
+  appearance: none;
+  -webkit-appearance: none;
+  border-radius: 50%;
+  background: conic-gradient(
+    var(--fill-color) calc(var(--value) * 1%),
+    var(--track-color) 0
+  );
+  background-clip: border-area;
+  border: var(--thickness) solid transparent;
+  background-origin: border-box;
+  transition: --value 0s ease-in-out;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  progress.vibesec-progress-ring {
+    transition-duration: 0.45s;
+  }
+}
+
+@supports not (background-clip: border-area) {
+  progress.vibesec-progress-ring {
+    mask-image: radial-gradient(
+      transparent calc(50% - var(--thickness)),
+      black calc(50% - var(--thickness) + 0.5px)
+    );
+    -webkit-mask-image: radial-gradient(
+      transparent calc(50% - var(--thickness)),
+      black calc(50% - var(--thickness) + 0.5px)
+    );
+    border: 0;
+  }
+}
+
+progress.vibesec-progress-ring::-webkit-progress-bar,
+progress.vibesec-progress-ring::-webkit-progress-value,
+progress.vibesec-progress-ring::-moz-progress-bar {
+  display: none;
+  background: none;
+}
+
+@media (forced-colors: active) {
+  progress.vibesec-progress-ring {
+    forced-color-adjust: none;
+    --fill-color: CanvasText;
+    --track-color: Canvas;
+  }
+}
+
+/* Visual bounding box dashed pulse (Figma 01 & 04) */
+.vibesec-bounding-box {
+  background-color: rgba(185, 255, 102, 0.12);
+  border: 2px dashed #B9FF66;
+}
