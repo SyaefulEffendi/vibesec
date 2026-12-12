@@ -1,0 +1,223 @@
+/**
+ * Kamus Fallback Template OWASP Top 10 berbahasa Indonesia.
+ * Digunakan otomatis apabila Gemini API tidak tersedia / terkena rate-limit (NFR Reliability)
+ * dan menjadi seed awal tabel remediation_caches.
+ */
+export const OWASP_FALLBACK_DICTIONARY = {
+  // === OWASP A01: Broken Access Control ===
+  'OWASP_A01_AUTH_BYPASS:PERINGATAN': {
+    plain_explanation:
+      'Halaman atau endpoint API internal tetap bisa dibuka tanpa login (sesi incognito mengembalikan 200 OK berisi data privat). Siapa pun yang menebak URL bisa langsung melihat atau mengubah data pengguna lain.',
+    recommendation:
+      'Pasang middleware autentikasi pada seluruh route halaman privat dan API backend, lalu arahkan pengunjung tanpa sesi sah ke halaman login atau kembalikan status 401 Unauthorized.',
+    ai_fix_prompt:
+      'Tambahkan middleware verifikasi sesi/JWT pada seluruh route privat dan API backend yang terdeteksi dapat diakses tanpa login. Pastikan request tanpa token/cookie sah selalu ditolak dengan HTTP 401/403 di backend dan diarahkan ke /login di frontend.',
+  },
+  'OWASP_A01_AUTH_BYPASS:LULUS': {
+    plain_explanation:
+      'Halaman dan endpoint privat menolak akses tanpa login dengan benar (diarahkan ke halaman masuk atau merespons 401/403). Kontrol akses dasar berjalan sesuai standar OWASP A01.',
+    recommendation:
+      'Pertahankan proteksi autentikasi pada setiap endpoint baru dan tambahkan pengujian otorisasi berbasis peran (RBAC) secara berkala.',
+    ai_fix_prompt: null,
+  },
+  'OWASP_A01_CORS_MISCONFIG:PERINGATAN': {
+    plain_explanation:
+      'Konfigurasi CORS mengizinkan semua asal situs (Access-Control-Allow-Origin: *) atau memantulkan origin sembarang bersama kredensial. Situs berbahaya lain dapat membaca respons API aplikasimu atas nama pengguna.',
+    recommendation:
+      'Batasi Access-Control-Allow-Origin hanya ke daftar domain frontend resmi (whitelist) dan hindari menggabungkan wildcard (*) dengan Access-Control-Allow-Credentials: true.',
+    ai_fix_prompt:
+      'Perbaiki konfigurasi CORS di server backend: ganti origin "*" atau refleksi origin bebas dengan daftar whitelist eksplisit dari environment variable CLIENT_ORIGIN, dan hanya aktifkan credentials: true untuk origin terpercaya.',
+  },
+  'OWASP_A01_CORS_MISCONFIG:LULUS': {
+    plain_explanation:
+      'Kebijakan CORS sudah membatasi origin yang diizinkan dan tidak membuka akses kredensial ke domain sembarang.',
+    recommendation:
+      'Pastikan daftar whitelist origin selalu diperbarui saat berpindah dari localhost ke domain produksi.',
+    ai_fix_prompt: null,
+  },
+
+  // === OWASP A02: Cryptographic Failures & Client Secret Exposure ===
+  'OWASP_A02_CLIENT_SECRET_LEAK:PERINGATAN': {
+    plain_explanation:
+      'Ditemukan pola API Key atau secret token yang terekspos di kode JavaScript browser atau localStorage/sessionStorage. Siapa pun yang membuka DevTools bisa menyalin kunci rahasia tersebut dan menyalahgunakannya.',
+    recommendation:
+      'Pindahkan seluruh kunci rahasia/API Key pihak ketiga ke file .env di server backend, buat endpoint proxy di backend, dan segera rotasi (ganti) kunci yang sudah telanjur bocor.',
+    ai_fix_prompt:
+      'Hapus semua API Key atau secret token yang hardcoded di frontend/bundle JS dan localStorage. Pindahkan pemanggilan API eksternal ke endpoint proxy di server backend yang membaca kunci dari process.env, lalu bersihkan sisa token sensitif dari client storage.',
+  },
+  'OWASP_A02_CLIENT_SECRET_LEAK:LULUS': {
+    plain_explanation:
+      'Tidak ditemukan API Key maupun secret token berentropi tinggi yang bocor di bundel JavaScript sisi browser maupun Web Storage.',
+    recommendation:
+      'Terus simpan semua kunci API eksternal di sisi backend dan hindari menaruh secret di variabel VITE_/REACT_APP_.',
+    ai_fix_prompt: null,
+  },
+  'OWASP_A02_HSTS_MISSING:INFO': {
+    plain_explanation:
+      'Header Strict-Transport-Security (HSTS) belum dikirim. Pada lingkungan http://localhost hal ini wajar (tidak mengurangi skor), namun saat deploy ke HTTPS produksi HSTS penting agar browser selalu memakai koneksi terenkripsi.',
+    recommendation:
+      'Aktifkan header Strict-Transport-Security (misal melalui Helmet) pada konfigurasi produksi yang berjalan di atas HTTPS.',
+    ai_fix_prompt:
+      'Siapkan konfigurasi Helmet/middleware HTTP header di backend agar mengaktifkan Strict-Transport-Security (max-age=31536000; includeSubDomains) secara otomatis ketika NODE_ENV=production dan berjalan di HTTPS.',
+  },
+  'OWASP_A02_SECRET_IN_URL:PERINGATAN': {
+    plain_explanation:
+      'Data sensitif (seperti password, token, atau api_key) dikirim melalui parameter query URL (GET). Parameter URL mudah terekam di riwayat browser, log server, dan header Referer.',
+    recommendation:
+      'Kirim data autentikasi atau token melalui HTTP Header (Authorization: Bearer) atau Request Body (POST) dengan HTTPS, jangan lewat query string.',
+    ai_fix_prompt:
+      'Ubah pengiriman data sensitif (token/password/api_key) agar tidak lagi memakai query string URL GET. Gunakan request body POST atau header Authorization Bearer serta hapus token dari URL setelah diproses.',
+  },
+  'OWASP_A02_SECRET_IN_URL:LULUS': {
+    plain_explanation:
+      'Tidak ada pengiriman password, token, atau kunci rahasia melalui parameter query string URL yang terdeteksi.',
+    recommendation:
+      'Pertahankan praktik pengiriman kredensial melalui body POST dan header Authorization.',
+    ai_fix_prompt: null,
+  },
+
+  // === OWASP A03: Injection ===
+  'OWASP_A03_XSS_REFLECTED_DOM:PERINGATAN': {
+    plain_explanation:
+      'Input pengguna dipantulkan langsung menjadi elemen HTML aktif di halaman tanpa penyaringan (escaping). Penyerang dapat menyisipkan skrip berbahaya untuk mencuri sesi atau membajak tampilan pengguna lain.',
+    recommendation:
+      'Lakukan HTML escaping pada seluruh output dinamis, hindari innerHTML / dangerouslySetInnerHTML untuk input pengguna, dan terapkan Content-Security-Policy (CSP).',
+    ai_fix_prompt:
+      'Perbaiki celah XSS pada elemen dan URL yang terdeteksi: ganti penggunaan innerHTML / dangerouslySetInnerHTML dengan textContent atau rendering teks ter-escape, serta sanitasi input sebelum ditampilkan kembali ke DOM.',
+  },
+  'OWASP_A03_XSS_REFLECTED_DOM:LULUS': {
+    plain_explanation:
+      'Payload uji XSS pada form dan parameter URL berhasil di-escape sebagai teks biasa dan tidak merender elemen HTML berbahaya di DOM.',
+    recommendation:
+      'Tetap hindari manipulasi DOM mentah dengan innerHTML saat menambahkan komponen baru.',
+    ai_fix_prompt: null,
+  },
+  'OWASP_A03_SQLI_ERROR_BASED:PERINGATAN': {
+    plain_explanation:
+      'Saat menerima karakter kueri khusus, aplikasi membocorkan pesan error sintaks database (SQL/NoSQL). Ini menandakan input pengguna digabung langsung ke dalam kueri database sehingga rentan terhadap SQL Injection.',
+    recommendation:
+      'Gunakan Parameterized Query / Prepared Statements atau ORM (seperti Prisma) tanpa concatenasi string SQL, serta sembunyikan pesan error mentah database dari respons API.',
+    ai_fix_prompt:
+      'Perbaiki potensi SQL/NoSQL Injection pada endpoint yang terdeteksi: ubah seluruh kueri yang menggabungkan string input pengguna menjadi parameterized query / prepared statement (atau metode aman ORM), dan pastikan global error handler tidak mengembalikan detail error database ke klien.',
+  },
+  'OWASP_A03_SQLI_ERROR_BASED:LULUS': {
+    plain_explanation:
+      'Tidak ditemukan kebocoran pesan error sintaks database maupun perilaku error-based SQL/NoSQL Injection saat form dan endpoint diuji.',
+    recommendation:
+      'Terus gunakan parameterized query/ORM untuk seluruh operasi database.',
+    ai_fix_prompt: null,
+  },
+
+  // === OWASP A05: Security Misconfiguration ===
+  'OWASP_A05_SECURITY_HEADERS:PERINGATAN': {
+    plain_explanation:
+      'Satu atau beberapa HTTP Security Header penting (seperti Content-Security-Policy, X-Frame-Options, X-Content-Type-Options, atau Referrer-Policy) belum dipasang, sehingga aplikasi lebih rentan terhadap clickjacking dan penyisipan skrip.',
+    recommendation:
+      'Pasang middleware keamanan header (seperti helmet di Express) untuk mengirim CSP, X-Frame-Options: DENY/SAMEORIGIN, X-Content-Type-Options: nosniff, dan Referrer-Policy.',
+    ai_fix_prompt:
+      'Pasang dan konfigurasikan middleware keamanan HTTP header (misalnya helmet di Express) agar setiap respons menyertakan Content-Security-Policy, X-Frame-Options: DENY, X-Content-Type-Options: nosniff, dan Referrer-Policy: no-referrer.',
+  },
+  'OWASP_A05_SECURITY_HEADERS:LULUS': {
+    plain_explanation:
+      'Seluruh HTTP Security Headers utama (CSP, X-Frame-Options, X-Content-Type-Options, dan Referrer-Policy) sudah aktif pada respons server.',
+    recommendation:
+      'Tinjau kebijakan CSP secara berkala agar tetap ketat tanpa directive unsafe-inline jika memungkinkan.',
+    ai_fix_prompt: null,
+  },
+  'OWASP_A05_SENSITIVE_FILE_EXPOSED:PERINGATAN': {
+    plain_explanation:
+      'File sensitif (seperti /.env, /.git/config, backup SQL, atau file konfigurasi internal) dapat diunduh langsung melalui URL lokal. File ini sering berisi password database dan kunci rahasia.',
+    recommendation:
+      'Blokir akses publik terhadap file bertitik (dotfiles) serta file backup di konfigurasi web server/static middleware, dan pastikan folder public hanya berisi aset frontend.',
+    ai_fix_prompt:
+      'Tutup eksposur file sensitif di server: pastikan express.static atau web server hanya melayani folder aset publik (dist/public), blokir akses ke /.env, /.git, *.sql, dan nonaktifkan directory listing.',
+  },
+  'OWASP_A05_SENSITIVE_FILE_EXPOSED:LULUS': {
+    plain_explanation:
+      'Path file sensitif (/.env, /.git/config, /backup.sql, /phpinfo.php) dan directory listing tidak terekspos dari sisi luar.',
+    recommendation:
+      'Pertahankan pemisahan ketat antara direktori kode/konfigurasi server dan folder aset publik.',
+    ai_fix_prompt: null,
+  },
+  'OWASP_A05_VERBOSE_ERROR:PERINGATAN': {
+    plain_explanation:
+      'Server menampilkan stack trace teknis atau crash beruntun saat menerima input tidak terduga. Informasi lokasi file dan library di stack trace mempermudah penyerang memetakan celah sistem.',
+    recommendation:
+      'Tambahkan global error handler yang mencatat detail error hanya di log server dan mengembalikan pesan kesalahan umum yang ramah ke pengguna.',
+    ai_fix_prompt:
+      'Tambahkan global error-handling middleware dan validasi input di backend agar kesalahan tidak menyebabkan server crash dan respons error ke klien tidak pernah menampilkan stack trace atau path file internal.',
+  },
+
+  // === OWASP A07: Identification and Authentication Failures ===
+  'OWASP_A07_COOKIE_FLAGS:PERINGATAN': {
+    plain_explanation:
+      'Cookie sesi login tidak mengaktifkan atribut HttpOnly atau SameSite. Tanpa HttpOnly, cookie dapat dicuri lewat JavaScript jika terjadi XSS; tanpa SameSite, sesi lebih rentan terhadap serangan CSRF.',
+    recommendation:
+      'Aktifkan opsi httpOnly: true dan sameSite: "lax" (atau "strict") pada konfigurasi session/cookie di server backend.',
+    ai_fix_prompt:
+      'Perbaiki konfigurasi cookie sesi autentikasi di backend: set httpOnly: true, sameSite: "lax" (atau "strict"), dan secure: process.env.NODE_ENV === "production" agar sesi terlindung dari pencurian XSS dan CSRF.',
+  },
+  'OWASP_A07_COOKIE_SECURE_LOCAL:INFO': {
+    plain_explanation:
+      'Cookie sesi belum memiliki flag Secure. Di lingkungan http://localhost hal ini normal agar cookie tetap bekerja tanpa HTTPS, namun wajib diaktifkan saat aplikasi masuk ke produksi HTTPS.',
+    recommendation:
+      'Set opsi secure: process.env.NODE_ENV === "production" pada cookie sesi agar otomatis aktif ketika berjalan di HTTPS.',
+    ai_fix_prompt:
+      'Pastikan konfigurasi cookie sesi memakai secure: process.env.NODE_ENV === "production" sehingga saat deploy ke HTTPS cookie tidak pernah dikirim melalui koneksi HTTP biasa.',
+  },
+  'OWASP_A07_COOKIE_FLAGS:LULUS': {
+    plain_explanation:
+      'Cookie sesi autentikasi telah dilindungi dengan atribut HttpOnly dan SameSite sesuai praktik terbaik OWASP A07.',
+    recommendation:
+      'Pastikan flag Secure ikut diaktifkan ketika aplikasi dipublikasikan menggunakan HTTPS.',
+    ai_fix_prompt: null,
+  },
+  'OWASP_A07_LOGIN_RATE_LIMIT:PERINGATAN': {
+    plain_explanation:
+      'Endpoint login menerima percobaan masuk gagal berulang kali tanpa pembatasan (tidak mengembalikan 429 Too Many Requests). Hal ini membuka celah serangan brute-force tebak password.',
+    recommendation:
+      'Pasang rate limiter (misal express-rate-limit) pada endpoint login, misalnya maksimal 5–10 percobaan gagal per 15 menit per IP/akun.',
+    ai_fix_prompt:
+      'Tambahkan rate limiting pada endpoint POST login menggunakan express-rate-limit (misalnya maksimal 5 percobaan per 15 menit per IP) dan kembalikan HTTP 429 Too Many Requests beserta pesan bahasa Indonesia saat batas terlampaui.',
+  },
+  'OWASP_A07_LOGIN_RATE_LIMIT:LULUS': {
+    plain_explanation:
+      'Endpoint login menerapkan pembatasan percobaan (rate limiting) sehingga terlindung dari serangan brute-force otomatis.',
+    recommendation:
+      'Pertahankan batas percobaan yang wajar dan kombinasikan dengan kebijakan password minimal 8 karakter.',
+    ai_fix_prompt: null,
+  },
+  'OWASP_A07_AUTH_FORM_HYGIENE:PERINGATAN': {
+    plain_explanation:
+      'Form autentikasi memiliki input kata sandi yang tidak menggunakan type="password" atau tidak dikonfigurasi dengan benar sehingga kata sandi terlihat jelas di layar.',
+    recommendation:
+      'Pastikan seluruh kolom kata sandi menggunakan <input type="password"> dengan atribut autocomplete yang sesuai (current-password atau new-password).',
+    ai_fix_prompt:
+      'Perbaiki form login/registrasi: pastikan input password memakai type="password" dan atribut autocomplete="current-password" (atau "new-password" pada form pendaftaran/reset).',
+  },
+};
+
+export function getFallbackRemediation(ruleCode, statusBadge) {
+  const exactKey = `${ruleCode}:${statusBadge}`;
+  if (OWASP_FALLBACK_DICTIONARY[exactKey]) {
+    return OWASP_FALLBACK_DICTIONARY[exactKey];
+  }
+
+  if (statusBadge === 'LULUS') {
+    return {
+      plain_explanation:
+        'Pengujian otomatis VibeSec menyatakan komponen ini memenuhi pemeriksaan keamanan dasar pada kategori OWASP terkait.',
+      recommendation:
+        'Pertahankan konfigurasi ini dan lakukan pemindaian ulang setiap kali ada perubahan fitur.',
+      ai_fix_prompt: null,
+    };
+  }
+
+  return {
+    plain_explanation:
+      'Ditemukan potensi kelemahan keamanan runtime pada target aplikasi lokal yang perlu ditinjau sebelum deployment.',
+    recommendation:
+      'Tinjau bukti teknis (URL, header, atau selector elemen) dan terapkan kontrol keamanan sesuai standar OWASP Top 10.',
+    ai_fix_prompt: `Perbaiki temuan keamanan dengan kode rule ${ruleCode} sesuai praktik terbaik OWASP Top 10 berdasarkan bukti teknis pada laporan VibeSec.`,
+  };
+}
