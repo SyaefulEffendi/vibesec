@@ -5,7 +5,11 @@ import { useEffect, useState } from 'react';
  * Khusus pengujian akurasi DAST & demo Sidang TA VibeSec.
  * JANGAN digunakan di produksi.
  */
-const API_BASE = 'http://127.0.0.1:5000';
+const API_HOST =
+  typeof window !== 'undefined' && window.location.hostname === '127.0.0.1'
+    ? '127.0.0.1'
+    : 'localhost';
+const API_BASE = `http://${API_HOST}:5000`;
 const SECURE_MODE = import.meta.env.VITE_SECURE_MODE === 'true';
 
 // Dummy synthetic key khusus skenario benchmark OWASP A02 (bukan kunci sungguhan!)

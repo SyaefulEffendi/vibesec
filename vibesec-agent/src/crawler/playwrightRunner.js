@@ -9,11 +9,35 @@ const CONSECUTIVE_500_THRESHOLD = 3;
  * - Crash Detector: menghentikan scan secara aman jika server lokal mengembalikan
  *   500 Internal Server Error 3× berturut-turut atau menolak koneksi (ECONNREFUSED)
  */
-export async function launchPlaywrightSession({ headed = true, onLog, onCrash }) {
-  const browser = await chromium.launch({
+async function launchChromiumWithFallback(headed) {
+  const baseOpts = {
     headless: !headed,
     args: ['--no-first-run', '--no-default-browser-check'],
-  });
+  };
+
+  try {
+    return await chromium.launch(baseOpts);
+  } catch (primaryErr) {
+    const missingBin = /Executable doesn't exist|Failed to launch/i.test(primaryErr.message || '');
+    if (!missingBin) throw primaryErr;
+
+    // Fallback ke browser Chrome / Edge sistem agar npx vibesec-agent langsung jalan tanpa unduh 150MB
+    for (const channel of ['chrome', 'msedge']) {
+      try {
+        return await chromium.launch({ ...baseOpts, channel });
+      } catch {
+        // lanjut coba channel berikutnya
+      }
+    }
+
+    throw new Error(
+      'Browser Chromium belum terpasang. Jalankan "npx playwright install chromium" atau pastikan Google Chrome/Microsoft Edge terpasang.'
+    );
+  }
+}
+
+export async function launchPlaywrightSession({ headed = true, onLog, onCrash }) {
+  const browser = await launchChromiumWithFallback(headed);
 
   const browserVersion = browser.version();
   const context = await browser.newContext({
