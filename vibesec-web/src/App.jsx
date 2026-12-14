@@ -1,7 +1,6 @@
-import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { AppShell } from './components/layout/AppShell';
-import { Card } from './components/ui/Card';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useAuth } from './context/AuthContext';
+import AdminPanelPage from './pages/AdminPanelPage';
 import BeforeAfterPage from './pages/BeforeAfterPage';
 import DashboardPage from './pages/DashboardPage';
 import ForgotPasswordPage from './pages/ForgotPasswordPage';
@@ -43,26 +42,6 @@ function GuestOnlyRoute({ children }) {
   if (loading) return <AuthLoadingScreen />;
   if (isAuthenticated) return <Navigate to="/dashboard" replace />;
   return children;
-}
-
-function UpcomingFeaturePage({ title, phase, description }) {
-  return (
-    <AppShell>
-      <Card className="max-w-2xl space-y-4 p-8">
-        <span className="inline-block rounded-[6px] border-[1.5px] border-[#191A23] bg-[#B9FF66] px-2.5 py-1 font-mono text-[11px] font-bold">
-          {phase}
-        </span>
-        <h1 className="text-[28px] font-bold tracking-[-0.02em] text-[#191A23]">{title}</h1>
-        <p className="text-[14px] leading-relaxed text-[#5C5E6B]">{description}</p>
-        <Link
-          to="/dashboard"
-          className="inline-flex items-center gap-2 rounded-[12px] bg-[#191A23] px-5 py-3 text-[14px] font-semibold text-white shadow-[4px_4px_0px_0px_#B9FF66]"
-        >
-          <span>← Kembali ke Dashboard</span>
-        </Link>
-      </Card>
-    </AppShell>
-  );
 }
 
 export default function App() {
@@ -168,11 +147,7 @@ export default function App() {
         path="/admin"
         element={
           <ProtectedRoute adminOnly>
-            <UpcomingFeaturePage
-              title="Panel Admin & Uji Akurasi Sidang TA"
-              phase="Fase G · Sesi 28"
-              description="Monitoring sistem, rasio cache hit Gemini, matriks Precision/Recall/F1-Score terhadap vulnerable-test-app, dan Ekspor CSV (Figma 19) akan diaktifkan pada Fase G."
-            />
+            <AdminPanelPage />
           </ProtectedRoute>
         }
       />
