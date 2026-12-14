@@ -11,6 +11,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 
 const NAV_LINKS = [
   { label: 'Fitur DAST', href: '#fitur-dast' },
@@ -31,9 +32,11 @@ const SAMPLE_AI_PROMPT =
   'Escape output di komponen RegisterForm.jsx: render username via textContent, bukan innerHTML. Tambahkan validasi regex ^[a-z0-9_]{3,20}$ di frontend dan backend.';
 
 export default function LandingPage() {
+  const { isAuthenticated } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [cliCopied, setCliCopied] = useState(false);
   const [promptCopied, setPromptCopied] = useState(false);
+  const dashboardTarget = isAuthenticated ? '/dashboard' : '/login';
 
   async function handleCopy(text, setFlag) {
     try {
@@ -82,7 +85,7 @@ export default function LandingPage() {
 
           <div className="hidden items-center gap-3 lg:flex">
             <Link
-              to="/login"
+              to={dashboardTarget}
               className="inline-flex items-center gap-2.5 rounded-[12px] border-2 border-[#191A23] bg-white px-[22px] py-[13px] text-[15px] font-semibold leading-none text-[#191A23] transition-colors hover:bg-[#F6F6F8]"
             >
               <span>Buka Dashboard</span>
@@ -123,7 +126,7 @@ export default function LandingPage() {
             </ul>
             <div className="mt-4 flex flex-col gap-2.5 border-t border-[#D9DAE0] pt-4">
               <Link
-                to="/login"
+                to={dashboardTarget}
                 onClick={() => setMobileMenuOpen(false)}
                 className="inline-flex items-center justify-center gap-2 rounded-[12px] border-2 border-[#191A23] bg-white px-5 py-3 text-[15px] font-semibold text-[#191A23]"
               >

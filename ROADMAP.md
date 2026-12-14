@@ -8,14 +8,14 @@ Panduan pengerjaan bertahap (**1 halaman atau 1 modul fitur per sesi**) untuk me
 
 | Metrik | Status |
 | :--- | :--- |
-| **Total Progres** | **4 / 29 Sesi Selesai (14%)** |
-| **Terakhir Selesai** | **Sesi 04** — Backend Reset Password (`forgot-password`, `verify-reset-otp`, `reset-password` + cabut sesi & email Figma 22b) |
-| **Target Berikutnya** | **Sesi 05** — Frontend `AuthContext`, `AuthSplitLayout`, & Halaman **Login (`Figma 07`)** |
+| **Total Progres** | **8 / 29 Sesi Selesai (28%)** |
+| **Terakhir Selesai** | **Fase B (Sesi 02–08)** — Autentikasi End-to-End Lengkap (Login, Register OTP 3 Langkah + Error States, Lupa/Reset Password + Cabut Sesi, Kuota WIB) |
+| **Target Berikutnya** | **Fase C — Sesi 09** — Backend `projectController.js` & `scanController.js` (CRUD proyek, validasi localhost, `ScanSession` TTL 10 menit) |
 
 | Fase | Progres | Status |
 | :--- | :---: | :--- |
 | **Fase A — Fondasi Monorepo, Database & Halaman Utama** | 1 / 1 | ✅ SELESAI |
-| **Fase B — Autentikasi, OTP Email & Reset Password** | 3 / 7 | 🔄 SEDANG DIKERJAKAN |
+| **Fase B — Autentikasi, OTP Email & Reset Password** | 7 / 7 | ✅ SELESAI |
 | **Fase C — Dashboard, Manajemen Proyek & WebSocket Room** | 0 / 6 | ⏳ BELUM |
 | **Fase D — Target Uji Terkontrol & Core Local DAST Agent** | 0 / 4 | ⏳ BELUM |
 | **Fase E — 5 Modul Aturan OWASP Top 10 di `vibesec-agent`** | 0 / 5 | ⏳ BELUM |
@@ -33,10 +33,10 @@ Panduan pengerjaan bertahap (**1 halaman atau 1 modul fitur per sesi**) untuk me
 - [x] `✅ SELESAI` **Sesi 02:** Backend Auth Inti — `authMiddleware.js` (JWT + `token_version`), `otpRateLimiter.js`, `POST /api/auth/register/request-otp`, dan template HTML Email OTP (`Figma 11`).
 - [x] `✅ SELESAI` **Sesi 03:** Backend Auth Lanjutan — `verify-otp`, `complete-register`, `login`, `GET /api/auth/me`, serta `quotaMiddleware.js` (reset `00:00 WIB` + batas 1 sesi scan aktif).
 - [x] `✅ SELESAI` **Sesi 04:** Backend Reset Password — `forgot-password`, `verify-reset-otp`, `reset-password` (opsi cabut sesi perangkat lain + email notifikasi perubahan password `Figma 22b`).
-- [ ] `⏳ BELUM` **Sesi 05:** Frontend `AuthContext.jsx`, `AuthSplitLayout.jsx`, & halaman **Login (`Figma 07`)** terhubung penuh ke Backend.
-- [ ] `⏳ BELUM` **Sesi 06:** Frontend halaman **Register Step 1 (Data Akun)** & **Step 2 (Verifikasi OTP + Error States — `Figma 08, 09, 09b`)**.
-- [ ] `⏳ BELUM` **Sesi 07:** Frontend halaman **Register Step 3 (Buat Password — `Figma 10`)** + uji alur registrasi sampai login.
-- [ ] `⏳ BELUM` **Sesi 08:** Frontend halaman **Lupa Password 3 Langkah & Reset Berhasil (`Figma 20, 21, 22, 22b`)**.
+- [x] `✅ SELESAI` **Sesi 05:** Frontend `AuthContext.jsx`, `AuthSplitLayout.jsx`, & halaman **Login (`Figma 07`)** terhubung penuh ke Backend.
+- [x] `✅ SELESAI` **Sesi 06:** Frontend halaman **Register Step 1 (Data Akun)** & **Step 2 (Verifikasi OTP + Error States — `Figma 08, 09, 09b`)**.
+- [x] `✅ SELESAI` **Sesi 07:** Frontend halaman **Register Step 3 (Buat Password — `Figma 10`)** + uji alur registrasi sampai login.
+- [x] `✅ SELESAI` **Sesi 08:** Frontend halaman **Lupa Password 3 Langkah & Reset Berhasil (`Figma 20, 21, 22, 22b`)**.
 
 ## Fase C — Dashboard, Manajemen Proyek & WebSocket Room
 - [ ] `⏳ BELUM` **Sesi 09:** Backend `projectController.js` & `scanController.js` — CRUD proyek, strict localhost validator, pembuatan `ScanSession` (`session_token` TTL 10 menit).
