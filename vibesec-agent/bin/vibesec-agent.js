@@ -7,10 +7,14 @@ import { checkLocalTargetReachable } from '../src/utils/portProbe.js';
 import {
   logBlacklist,
   logError,
+  logInfo,
   logPass,
+  logPassRule,
   logPause,
   logPhaseHeader,
   logResume,
+  logSummary,
+  logWarn,
   printBanner,
 } from '../src/utils/cliLogger.js';
 import { launchPlaywrightSession } from '../src/crawler/playwrightRunner.js';
@@ -21,6 +25,7 @@ import {
 } from '../src/crawler/boundingBoxOverlay.js';
 import { runBfsPreAuthCrawl } from '../src/crawler/bfsPreAuthCrawler.js';
 import { runDomDiffPostAuthCrawl } from '../src/crawler/domDiffPostAuthCrawler.js';
+import { runAllOwaspRules } from '../src/owaspRules/index.js';
 
 const AGENT_VERSION = '2.1.0';
 
@@ -195,6 +200,7 @@ async function main() {
     process.exit(1);
   }
 
+  const scanStartedAt = Date.now();
   const { targetUrl, options = {} } = handshake;
   logPass(`Terhubung ke ${args.server}, room ${args.token}`);
 
@@ -414,14 +420,135 @@ async function main() {
     }
   }
 
-  // [FASE E HOOK] — 5 Modul Aturan OWASP Top 10 (A01, A02, A03, A05, A07) akan dieksekusi di sini pada Sesi 19-23
-  emitLog(
-    'success',
-    `Crawl Core Fase D selesai (${preAuthResult.visitedUrls.length} halaman publik, ${postAuthResult.privatePageUrls.length} halaman privat, ${sniffer.getDetectedBackends().length} backend API terdeteksi).`
-  );
-  logPass(
-    'Core Crawler Fase D selesai! Modul 5 aturan OWASP Top 10 & laporan Gemini AI akan diaktifkan pada Fase E & F.'
-  );
+  // === FASE 3: EKSEKUSI 5 MODUL ATURAN OWASP TOP 10 (A01, A02, A03, A05, A07) ===
+  if (stopRequested || pwSession.crashState.crashed) {
+    await pwSession.close();
+    socket.disconnect();
+    return;
+  }
+
+  logPhaseHeader('Fase 3', 'Audit 5 Kategori OWASP Top 10 (A01, A02, A03, A05, A07)');
+  socket.emit('agent:status', {
+    status: 'SCANNING_POST_AUTH',
+    progress: {
+      postAuth: {
+        status: 'active',
+        detail: 'Menjalankan 5 modul aturan OWASP Top 10...',
+        percent: 45,
+      },
+    },
+  });
+
+  const findings = await runAllOwaspRules({
+    pwSession,
+    page: pwSession.page,
+    targetUrl,
+    preAuthResult,
+    postAuthResult,
+    sniffer,
+    shouldStop: () => stopRequested || pwSession.crashState.crashed,
+    onFinding: (finding, owaspCode) => {
+      if (finding.status_badge === 'PERINGATAN') {
+        logWarn(owaspCode, `${finding.check_title}`);
+        emitLog('warn', finding.check_title, { owasp: owaspCode, badge: 'PERINGATAN' });
+      } else if (finding.status_badge === 'INFO') {
+        logInfo(owaspCode, `${finding.check_title}`);
+        emitLog('info', finding.check_title, { owasp: owaspCode, badge: 'INFO' });
+      } else {
+        logPassRule(owaspCode, `${finding.check_title}`);
+        emitLog('success', finding.check_title, { owasp: owaspCode, badge: 'LULUS' });
+      }
+    },
+    onProgress: ({ percent, detail, currentUrl, currentElement, activePayload }) => {
+      socket.emit('agent:status', {
+        ...(percent !== undefined
+          ? {
+              progress: {
+                postAuth: {
+                  status: percent >= 100 ? 'done' : 'active',
+                  detail: detail || 'Audit OWASP Top 10...',
+                  percent,
+                },
+              },
+            }
+          : {}),
+        telemetry: {
+          ...(currentUrl ? { currentUrl } : {}),
+          ...(currentElement ? { currentElement } : {}),
+          ...(activePayload ? { activePayload } : {}),
+        },
+      });
+    },
+    onLog: ({ level, message, owasp }) => emitLog(level, message, { owasp }),
+  });
+
+  if (stopRequested || pwSession.crashState.crashed) {
+    await pwSession.close();
+    socket.disconnect();
+    return;
+  }
+
+  // === FASE 4: PENGIRIMAN HASIL TERSTRUKTUR KE SERVER & PENYUSUNAN LAPORAN ===
+  logPhaseHeader('Fase 4', 'Penyusunan Laporan & Skor Keamanan');
+  socket.emit('agent:status', {
+    status: 'GENERATING_REPORT',
+    progress: {
+      postAuth: {
+        status: 'done',
+        detail: `${findings.length} pemeriksaan OWASP selesai`,
+        percent: 100,
+      },
+      remediation: {
+        status: 'active',
+        detail: 'Menghitung skor keamanan & menyusun remediasi...',
+      },
+    },
+  });
+
+  const durationSeconds = Math.max(1, Math.round((Date.now() - scanStartedAt) / 1000));
+  const submitSpinner = ora({
+    text: `Mengirim ${findings.length} temuan terstruktur ke vibesec-server...`,
+    color: 'green',
+  }).start();
+
+  const submitAck = await new Promise((resolve) => {
+    socket.timeout(30_000).emit(
+      'agent:submit_findings',
+      {
+        findings,
+        durationSeconds,
+        metadata: {
+          preAuthPages: preAuthResult.visitedUrls.length,
+          postAuthPages: postAuthResult.privatePageUrls.length,
+          domDiffCount: postAuthResult.domDiffElements.length,
+          blacklistSkipped: postAuthResult.blacklistSkipped.length,
+          detectedBackends: sniffer.getDetectedBackends(),
+        },
+      },
+      (err, response) => {
+        if (err) resolve({ ok: false, message: 'Timeout mengirim laporan ke server.' });
+        else resolve(response);
+      }
+    );
+  });
+
+  submitSpinner.stop();
+
+  if (submitAck?.ok) {
+    logSummary({
+      warning: submitAck.counts?.warning ?? 0,
+      info: submitAck.counts?.info ?? 0,
+      pass: submitAck.counts?.pass ?? 0,
+      score: submitAck.score ?? 0,
+      grade: submitAck.grade ?? 'F',
+      reportUrl: submitAck.reportUrl || `${args.server.replace(':4000', ':5173')}/scans/${handshake.sessionId}/report`,
+    });
+  } else {
+    logError(
+      'Gagal menyimpan laporan pemindaian di server.',
+      submitAck?.message || 'Cek koneksi vibesec-server.'
+    );
+  }
 
   await pwSession.close();
   socket.disconnect();

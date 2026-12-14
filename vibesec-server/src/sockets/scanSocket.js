@@ -1,5 +1,7 @@
 import jwt from 'jsonwebtoken';
 import { prisma } from '../config/prisma.js';
+import { incrementUserDailyScanCount } from '../middlewares/quotaMiddleware.js';
+import { getFallbackRemediation } from '../utils/owaspFallbackDictionary.js';
 
 const MAX_LOG_ENTRIES = 200;
 const AGENT_RECONNECT_WINDOW_MS = 2 * 60 * 1000; // 2 menit sesuai Figma 13
@@ -13,6 +15,35 @@ const ALLOWED_AGENT_STATUSES = new Set([
   'GENERATING_REPORT',
   'FAILED',
 ]);
+
+const ALLOWED_OWASP_CATEGORIES = new Set([
+  'A01_BROKEN_ACCESS_CONTROL',
+  'A02_CRYPTOGRAPHIC_FAILURES',
+  'A03_INJECTION',
+  'A05_SECURITY_MISCONFIGURATION',
+  'A07_AUTH_FAILURES',
+]);
+const ALLOWED_STATUS_BADGES = new Set(['PERINGATAN', 'INFO', 'LULUS']);
+const ALLOWED_SEVERITIES = new Set(['CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'NONE']);
+const SEVERITY_PENALTY = { CRITICAL: 20, HIGH: 15, MEDIUM: 10, LOW: 0, NONE: 0 };
+
+function computePreliminaryScore(findings) {
+  // Deduplikasi penalti per (rule_code, target_origin) sesuai PRD v2.1.0 Section 4.5
+  const penalizedKeys = new Set();
+  let totalPenalty = 0;
+
+  for (const f of findings) {
+    if (f.status_badge !== 'PERINGATAN') continue;
+    const key = `${f.rule_code}::${f.target_origin || 'default'}`;
+    if (penalizedKeys.has(key)) continue;
+    penalizedKeys.add(key);
+    totalPenalty += SEVERITY_PENALTY[f.severity] ?? 0;
+  }
+
+  const score = Math.max(0, Math.min(100, 100 - totalPenalty));
+  const grade = score >= 90 ? 'A' : score >= 75 ? 'B' : score >= 60 ? 'C' : score >= 40 ? 'D' : 'F';
+  return { score, grade };
+}
 
 const roomStates = new Map();
 const invalidHandshakeTracker = new Map();
@@ -493,6 +524,178 @@ export function initScanSocket(io) {
           sessionToken,
           counts: state.counts,
         });
+      }
+    });
+
+    // === 4B. LOCAL AGENT SUBMIT FINDINGS (Persist ke MySQL + Score + Cache/Fallback Remediation) ===
+    // [FASE F HOOK] — Pada Sesi 24 akan dihubungkan ke scoreCalculator.js & geminiRemediation.js (Single-Batch Gemini AI)
+    socket.on('agent:submit_findings', async (payload = {}, ack) => {
+      if (socket.data.role !== 'agent' || !socket.data.sessionId) {
+        ack?.({ ok: false, error: 'UNAUTHORIZED', message: 'Koneksi bukan local agent sah.' });
+        return;
+      }
+
+      const sessionToken = socket.data.sessionToken;
+      const sessionId = socket.data.sessionId;
+      const state = getOrCreateRoomState(sessionToken);
+
+      try {
+        const session = await prisma.scanSession.findUnique({
+          where: { id: sessionId },
+          include: {
+            project: { select: { id: true, user_id: true, target_url: true } },
+          },
+        });
+
+        if (!session) {
+          ack?.({ ok: false, error: 'SCAN_NOT_FOUND', message: 'Sesi scan tidak ditemukan.' });
+          return;
+        }
+
+        if (session.status === 'COMPLETED') {
+          ack?.({
+            ok: true,
+            sessionId: session.id,
+            score: session.security_score,
+            grade: session.security_grade,
+            counts: {
+              warning: session.warning_count,
+              info: session.info_count,
+              pass: session.pass_count,
+            },
+          });
+          return;
+        }
+
+        const rawFindings = Array.isArray(payload.findings) ? payload.findings : [];
+        const sanitizedFindings = rawFindings
+          .filter(
+            (f) =>
+              f &&
+              ALLOWED_OWASP_CATEGORIES.has(f.owasp_category) &&
+              ALLOWED_STATUS_BADGES.has(f.status_badge) &&
+              ALLOWED_SEVERITIES.has(f.severity)
+          )
+          .slice(0, 100);
+
+        // Ambil cache remediasi sekali kueri (menghindari N+1 query)
+        const cacheKeys = Array.from(
+          new Set(sanitizedFindings.map((f) => `${f.rule_code}:${f.status_badge}`))
+        );
+        const cacheRows = cacheKeys.length
+          ? await prisma.remediationCache.findMany({
+              where: { cache_key: { in: cacheKeys } },
+            })
+          : [];
+        const cacheMap = new Map(cacheRows.map((c) => [c.cache_key, c]));
+
+        let cacheHitCount = 0;
+        let fallbackCount = 0;
+
+        const rowsToInsert = sanitizedFindings.map((f) => {
+          const cacheKey = `${f.rule_code}:${f.status_badge}`;
+          const cached = cacheMap.get(cacheKey);
+          const fallback = getFallbackRemediation(f.rule_code, f.status_badge);
+          const useCache = Boolean(cached);
+          if (useCache) cacheHitCount += 1;
+          else fallbackCount += 1;
+
+          return {
+            scan_session_id: sessionId,
+            rule_code: String(f.rule_code).slice(0, 50),
+            owasp_category: f.owasp_category,
+            status_badge: f.status_badge,
+            severity: f.severity,
+            check_title: String(f.check_title || f.rule_code).slice(0, 200),
+            technical_detail: String(f.technical_detail || '').slice(0, 2000),
+            target_origin: f.target_origin ? String(f.target_origin).slice(0, 120) : null,
+            target_url: f.target_url ? String(f.target_url).slice(0, 255) : null,
+            element_selector: f.element_selector ? String(f.element_selector).slice(0, 300) : null,
+            evidence_payload: f.evidence_payload ? String(f.evidence_payload).slice(0, 2000) : null,
+            plain_explanation: cached?.plain_explanation || fallback.plain_explanation,
+            recommendation: cached?.recommendation || fallback.recommendation,
+            ai_fix_prompt: cached ? cached.ai_fix_prompt : fallback.ai_fix_prompt,
+            llm_source: useCache ? 'CACHE' : 'FALLBACK',
+          };
+        });
+
+        const warningCount = rowsToInsert.filter((r) => r.status_badge === 'PERINGATAN').length;
+        const infoCount = rowsToInsert.filter((r) => r.status_badge === 'INFO').length;
+        const passCount = rowsToInsert.filter((r) => r.status_badge === 'LULUS').length;
+        const { score, grade } = computePreliminaryScore(rowsToInsert);
+        const durationSeconds = Math.max(
+          1,
+          Number(payload.durationSeconds) ||
+            Math.round((Date.now() - session.started_at.getTime()) / 1000)
+        );
+
+        await prisma.$transaction(async (tx) => {
+          await tx.scanFinding.deleteMany({ where: { scan_session_id: sessionId } });
+          if (rowsToInsert.length > 0) {
+            await tx.scanFinding.createMany({ data: rowsToInsert });
+          }
+          await tx.scanSession.update({
+            where: { id: sessionId },
+            data: {
+              status: 'COMPLETED',
+              security_score: score,
+              security_grade: grade,
+              warning_count: warningCount,
+              info_count: infoCount,
+              pass_count: passCount,
+              duration_seconds: durationSeconds,
+              llm_source: cacheHitCount > 0 ? 'CACHE' : 'FALLBACK',
+              llm_model_used: 'cache-fallback',
+              cache_hit_count: cacheHitCount,
+              fallback_count: fallbackCount,
+              completed_at: new Date(),
+            },
+          });
+        });
+
+        // Potong kuota harian hanya setelah status COMPLETED (PRD Rule #7)
+        await incrementUserDailyScanCount(session.project.user_id);
+
+        state.status = 'COMPLETED';
+        state.counts = { warning: warningCount, info: infoCount, pass: passCount };
+        state.progress = {
+          ...state.progress,
+          postAuth: { ...state.progress.postAuth, status: 'done', percent: 100 },
+          remediation: { status: 'done', detail: `Skor ${score} (Grade ${grade}) siap` },
+        };
+        const doneLog = appendRoomLog(state, {
+          level: 'success',
+          message: `Audit selesai! Skor ${score} (${grade}) — Peringatan ${warningCount}, Info ${infoCount}, Lulus ${passCount} (${durationSeconds} dtk).`,
+        });
+
+        const clientOrigin = (process.env.CLIENT_ORIGIN || 'http://localhost:5173').split(',')[0].trim();
+        const reportUrl = `${clientOrigin}/scans/${sessionId}/report`;
+
+        io.to(`scan:${sessionToken}`).emit('scan:log', doneLog);
+        io.to(`scan:${sessionToken}`).emit('scan:completed', {
+          sessionId,
+          sessionToken,
+          status: 'COMPLETED',
+          score,
+          grade,
+          counts: state.counts,
+          durationSeconds,
+          reportUrl,
+          state: getLiveRoomSnapshot(sessionToken),
+        });
+
+        ack?.({
+          ok: true,
+          sessionId,
+          score,
+          grade,
+          counts: state.counts,
+          durationSeconds,
+          reportUrl,
+        });
+      } catch (err) {
+        console.error('[scanSocket agent:submit_findings]', err);
+        ack?.({ ok: false, error: 'SUBMIT_FAILED', message: 'Gagal memproses hasil temuan di server.' });
       }
     });
 
