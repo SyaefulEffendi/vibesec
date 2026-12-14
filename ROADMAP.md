@@ -8,16 +8,16 @@ Panduan pengerjaan bertahap (**1 halaman atau 1 modul fitur per sesi**) untuk me
 
 | Metrik | Status |
 | :--- | :--- |
-| **Total Progres** | **14 / 29 Sesi Selesai (48%)** |
-| **Terakhir Selesai** | **Fase C (Sesi 09–14)** — Dashboard (`03, 12`), Quick Scan Setup & 4 State (`13`), Waiting Agent (`14`), Live Scan Monitor (`04`), Backend Proyek/Scan & Isolated Socket.io Rooms |
-| **Target Berikutnya** | **Fase D — Sesi 15–18** — `vulnerable-test-app` (`:3000` & `:5000`) + Core `vibesec-agent` (Playwright visual bounding box, BFS Pre-Auth, DOM Diff Post-Auth, Backend Port Sniffer) |
+| **Total Progres** | **18 / 29 Sesi Selesai (62%)** |
+| **Terakhir Selesai** | **Fase D (Sesi 15–18)** — `vulnerable-test-app` (`:5000` & `:3000` + `SECURE_MODE`), Core `vibesec-agent` (Playwright + Crash Detector + Chrome/Edge fallback, Visual Overlay, BFS Pre-Auth, DOM Diff Post-Auth + Auto-Hover + Action Blacklist, Backend Port Sniffer) |
+| **Target Berikutnya** | **Fase E — Sesi 19–23** — 5 Modul Aturan OWASP Top 10 (`A01, A02, A03, A05, A07`) di `vibesec-agent` |
 
 | Fase | Progres | Status |
 | :--- | :---: | :--- |
 | **Fase A — Fondasi Monorepo, Database & Halaman Utama** | 1 / 1 | ✅ SELESAI |
 | **Fase B — Autentikasi, OTP Email & Reset Password** | 7 / 7 | ✅ SELESAI |
 | **Fase C — Dashboard, Manajemen Proyek & WebSocket Room** | 6 / 6 | ✅ SELESAI |
-| **Fase D — Target Uji Terkontrol & Core Local DAST Agent** | 0 / 4 | ⏳ BELUM |
+| **Fase D — Target Uji Terkontrol & Core Local DAST Agent** | 4 / 4 | ✅ SELESAI |
 | **Fase E — 5 Modul Aturan OWASP Top 10 di `vibesec-agent`** | 0 / 5 | ⏳ BELUM |
 | **Fase F — Scoring, Gemini AI Remediation, Laporan & Before-After** | 0 / 4 | ⏳ BELUM |
 | **Fase G — Panel Admin, Uji Akurasi TA & Siap Sidang** | 0 / 2 | ⏳ BELUM |
@@ -47,10 +47,10 @@ Panduan pengerjaan bertahap (**1 halaman atau 1 modul fitur per sesi**) untuk me
 - [x] `✅ SELESAI` **Sesi 14:** Frontend **Live Scan Monitor (`Figma 04`)** — progres 4 fase, penghitung Peringatan/Info/Lulus, dan terminal log WebSocket real-time.
 
 ## Fase D — Target Uji Terkontrol & Core Local DAST Agent
-- [ ] `⏳ BELUM` **Sesi 15:** `vulnerable-test-app` Backend (`:5000`, bound `127.0.0.1`) — tanam celah terukur A01, A03, A05, A07 + endpoint aman (*safe controls*).
-- [ ] `⏳ BELUM` **Sesi 16:** `vulnerable-test-app` Frontend (`:3000`) — halaman publik, login, dashboard privat, dropdown profil, form komentar/pencarian, dan kebocoran secret A02.
-- [ ] `⏳ BELUM` **Sesi 17:** `vibesec-agent` Core — handshake Socket.io, cek port aktif, `playwrightRunner.js` (+ Crash Detector), dan visual terminal CLI (`Figma 15`).
-- [ ] `⏳ BELUM` **Sesi 18:** `vibesec-agent` Visual & Crawler — `boundingBoxOverlay.js` (kotak lime bergerak + banner jeda login manual), `bfsPreAuthCrawler.js`, `domDiffPostAuthCrawler.js` (+ Auto-Hover & Action Blacklist), dan `backendPortSniffer.js`.
+- [x] `✅ SELESAI` **Sesi 15:** `vulnerable-test-app` Backend (`:5000`, bound `127.0.0.1`) — tanam celah terukur A01, A03, A05, A07 + endpoint aman (*safe controls*).
+- [x] `✅ SELESAI` **Sesi 16:** `vulnerable-test-app` Frontend (`:3000`) — halaman publik, login, dashboard privat, dropdown profil, form komentar/pencarian, dan kebocoran secret A02.
+- [x] `✅ SELESAI` **Sesi 17:** `vibesec-agent` Core — handshake Socket.io, cek port aktif, `playwrightRunner.js` (+ Crash Detector), dan visual terminal CLI (`Figma 15`).
+- [x] `✅ SELESAI` **Sesi 18:** `vibesec-agent` Visual & Crawler — `boundingBoxOverlay.js` (kotak lime bergerak + banner jeda login manual), `bfsPreAuthCrawler.js`, `domDiffPostAuthCrawler.js` (+ Auto-Hover & Action Blacklist), dan `backendPortSniffer.js`.
 
 ## Fase E — 5 Modul Aturan OWASP Top 10 di `vibesec-agent`
 - [ ] `⏳ BELUM` **Sesi 19:** Modul **OWASP A01 (`a01BrokenAccessControl.js`)** — Incognito Forced Browsing anti-SPA-false-positive & audit CORS.
