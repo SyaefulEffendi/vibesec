@@ -27,6 +27,24 @@ export const otpIpRateLimiter = rateLimit({
 });
 
 /**
+ * Proteksi brute-force pada endpoint login (OWASP A07 pada sistem VibeSec sendiri).
+ */
+export const loginIpRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: (_req, res) => {
+    return res.status(429).json({
+      success: false,
+      message: 'Terlalu banyak percobaan login gagal. Coba lagi dalam 15 menit.',
+      data: { retryAfterSeconds: 900 },
+      error: 'LOGIN_RATE_LIMITED',
+    });
+  },
+});
+
+/**
  * Cek anti-spam OTP per email + purpose di database (FR-AUTH-02):
  * 1. Cooldown minimal 60 detik antar-permintaan
  * 2. Maksimal 3 permintaan dalam 15 menit terakhir

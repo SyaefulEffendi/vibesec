@@ -10,7 +10,7 @@ function getJwtSecret() {
   return secret;
 }
 
-export function signAuthToken(user) {
+export function signAuthToken(user, { expiresIn } = {}) {
   return jwt.sign(
     {
       sub: user.id,
@@ -20,7 +20,7 @@ export function signAuthToken(user) {
     },
     getJwtSecret(),
     {
-      expiresIn: process.env.JWT_EXPIRES_IN || '7d',
+      expiresIn: expiresIn || process.env.JWT_EXPIRES_IN || '7d',
       issuer: 'vibesec-server',
     }
   );
