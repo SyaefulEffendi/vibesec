@@ -1,0 +1,60 @@
+import { useLocation } from 'react-router-dom';
+import { AppShell } from '../components/layout/AppShell';
+import { ScanSetupForm } from '../components/scanner/ScanSetupForm';
+import { Card } from '../components/ui/Card';
+import { OwaspTag } from '../components/ui/OwaspTag';
+
+const OWASP_RULES = [
+  { code: 'A01', desc: 'Bypass halaman/API privat (Incognito) & audit konfigurasi CORS' },
+  { code: 'A02', desc: 'API Key bocor di bundel JS / storage (Entropy), HSTS, & secret URL' },
+  { code: 'A03', desc: 'Safe probing Reflected/DOM XSS & Error-Based SQL/NoSQL Injection' },
+  { code: 'A05', desc: 'HTTP Security Headers & probing /.env, /.git/config, stack trace' },
+  { code: 'A07', desc: 'Cookie HttpOnly/SameSite/Secure, form auth, & rate limit login' },
+];
+
+export default function NewScanPage() {
+  const location = useLocation();
+  const presetName = location.state?.presetName || '';
+  const presetHostPort = location.state?.presetHostPort || 'localhost:3000';
+
+  return (
+    <AppShell>
+      <div className="space-y-6">
+        <header>
+          <h1 className="text-[28px] font-bold tracking-[-0.02em] text-[#191A23] sm:text-[32px]">
+            Audit DAST Baru
+          </h1>
+          <p className="mt-1 text-[14px] text-[#5C5E6B]">
+            Masukkan nama proyek dan alamat localhost untuk membuat sesi WebSocket room terisolasi.
+          </p>
+        </header>
+
+        <div className="grid gap-6 xl:grid-cols-12">
+          <div className="xl:col-span-8">
+            <ScanSetupForm
+              initialProjectName={presetName}
+              initialHostPort={presetHostPort}
+            />
+          </div>
+
+          <div className="space-y-4 xl:col-span-4">
+            <Card variant="dark" shadow="none" className="p-6">
+              <h2 className="text-[16px] font-bold text-white">5 Kategori OWASP Runtime</h2>
+              <p className="mt-1 text-[12.5px] leading-relaxed text-[#9A9CA8]">
+                Seluruh pemeriksaan dijalankan secara black-box melalui Playwright di laptopmu.
+              </p>
+              <ul className="mt-4 space-y-3.5">
+                {OWASP_RULES.map((rule) => (
+                  <li key={rule.code} className="space-y-1.5">
+                    <OwaspTag category={rule.code} />
+                    <p className="text-[12px] leading-relaxed text-[#9A9CA8]">{rule.desc}</p>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          </div>
+        </div>
+      </div>
+    </AppShell>
+  );
+}
