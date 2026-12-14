@@ -8,9 +8,9 @@ Panduan pengerjaan bertahap (**1 halaman atau 1 modul fitur per sesi**) untuk me
 
 | Metrik | Status |
 | :--- | :--- |
-| **Total Progres** | **18 / 29 Sesi Selesai (62%)** |
-| **Terakhir Selesai** | **Fase D (Sesi 15–18)** — `vulnerable-test-app` (`:5000` & `:3000` + `SECURE_MODE`), Core `vibesec-agent` (Playwright + Crash Detector + Chrome/Edge fallback, Visual Overlay, BFS Pre-Auth, DOM Diff Post-Auth + Auto-Hover + Action Blacklist, Backend Port Sniffer) |
-| **Target Berikutnya** | **Fase E — Sesi 19–23** — 5 Modul Aturan OWASP Top 10 (`A01, A02, A03, A05, A07`) di `vibesec-agent` |
+| **Total Progres** | **23 / 29 Sesi Selesai (79%)** |
+| **Terakhir Selesai** | **Fase E (Sesi 19–23)** — 5 Modul Aturan OWASP Top 10 (`A01, A02, A03, A05, A07`) + `agent:submit_findings` (terverifikasi Precision 100% / Recall 100% / F1 100%, Before 0/100 F -> After 100/100 A dalam ~21–23 dtk) |
+| **Target Berikutnya** | **Fase F — Sesi 24–27** — Backend `scoreCalculator.js` & Single-Batch Gemini AI (`geminiRemediation.js`), Frontend Audit Report (`05`), `AiPromptModal` (`18`), State Akhir (`16`), Riwayat (`17`), Before vs After (`06`), OWASP Reference & Pengaturan |
 
 | Fase | Progres | Status |
 | :--- | :---: | :--- |
@@ -18,7 +18,7 @@ Panduan pengerjaan bertahap (**1 halaman atau 1 modul fitur per sesi**) untuk me
 | **Fase B — Autentikasi, OTP Email & Reset Password** | 7 / 7 | ✅ SELESAI |
 | **Fase C — Dashboard, Manajemen Proyek & WebSocket Room** | 6 / 6 | ✅ SELESAI |
 | **Fase D — Target Uji Terkontrol & Core Local DAST Agent** | 4 / 4 | ✅ SELESAI |
-| **Fase E — 5 Modul Aturan OWASP Top 10 di `vibesec-agent`** | 0 / 5 | ⏳ BELUM |
+| **Fase E — 5 Modul Aturan OWASP Top 10 di `vibesec-agent`** | 5 / 5 | ✅ SELESAI |
 | **Fase F — Scoring, Gemini AI Remediation, Laporan & Before-After** | 0 / 4 | ⏳ BELUM |
 | **Fase G — Panel Admin, Uji Akurasi TA & Siap Sidang** | 0 / 2 | ⏳ BELUM |
 
@@ -53,11 +53,11 @@ Panduan pengerjaan bertahap (**1 halaman atau 1 modul fitur per sesi**) untuk me
 - [x] `✅ SELESAI` **Sesi 18:** `vibesec-agent` Visual & Crawler — `boundingBoxOverlay.js` (kotak lime bergerak + banner jeda login manual), `bfsPreAuthCrawler.js`, `domDiffPostAuthCrawler.js` (+ Auto-Hover & Action Blacklist), dan `backendPortSniffer.js`.
 
 ## Fase E — 5 Modul Aturan OWASP Top 10 di `vibesec-agent`
-- [ ] `⏳ BELUM` **Sesi 19:** Modul **OWASP A01 (`a01BrokenAccessControl.js`)** — Incognito Forced Browsing anti-SPA-false-positive & audit CORS.
-- [ ] `⏳ BELUM` **Sesi 20:** Modul **OWASP A02 (`a02CryptoAndClientSecret.js`)** — Regex + Contextual Shannon Entropy + sensor secret + HSTS (`INFO`) & secret di query URL.
-- [ ] `⏳ BELUM` **Sesi 21:** Modul **OWASP A03 (`a03InjectionScanner.js`)** — Safe XSS probing (form, query, `location.hash`) & Error-Based SQL/NoSQL Injection (HTML + Network JSON).
-- [ ] `⏳ BELUM` **Sesi 22:** Modul **OWASP A05 (`a05SecurityMisconfig.js`)** — HTTP Security Headers, Active File Probing anti-SPA Soft-200 (`/.env`, `/.git/config`, dll.), Directory Listing, & Stack Trace.
-- [ ] `⏳ BELUM` **Sesi 23:** Modul **OWASP A07 (`a07AuthAndCookieAudit.js`)** — Audit flag Cookie (`HttpOnly`, `SameSite`, `Secure` lokal=`INFO`), Auth Form Hygiene, & Controlled Login Rate-Limit Check.
+- [x] `✅ SELESAI` **Sesi 19:** Modul **OWASP A01 (`a01BrokenAccessControl.js`)** — Incognito Forced Browsing anti-SPA-false-positive & audit CORS.
+- [x] `✅ SELESAI` **Sesi 20:** Modul **OWASP A02 (`a02CryptoAndClientSecret.js`)** — Regex + Contextual Shannon Entropy + sensor secret + HSTS (`INFO`) & secret di query URL.
+- [x] `✅ SELESAI` **Sesi 21:** Modul **OWASP A03 (`a03InjectionScanner.js`)** — Safe XSS probing (form, query, `location.hash`) & Error-Based SQL/NoSQL Injection (HTML + Network JSON).
+- [x] `✅ SELESAI` **Sesi 22:** Modul **OWASP A05 (`a05SecurityMisconfig.js`)** — HTTP Security Headers, Active File Probing anti-SPA Soft-200 (`/.env`, `/.git/config`, dll.), Directory Listing, & Stack Trace.
+- [x] `✅ SELESAI` **Sesi 23:** Modul **OWASP A07 (`a07AuthAndCookieAudit.js`)** — Audit flag Cookie (`HttpOnly`, `SameSite`, `Secure` lokal=`INFO`), Auth Form Hygiene, & Controlled Login Rate-Limit Check.
 
 ## Fase F — Scoring, Gemini AI Remediation, Laporan & Before-After
 - [ ] `⏳ BELUM` **Sesi 24:** Backend `scoreCalculator.js` (deduplikasi penalti) + `geminiRemediation.js` (Single-Batch `@google/genai`, multi-model free-tier fallback chain, `remediation_caches`, & fallback kamus lokal).
