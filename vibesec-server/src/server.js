@@ -6,6 +6,7 @@ import helmet from 'helmet';
 import { Server as SocketIOServer } from 'socket.io';
 import { prisma } from './config/prisma.js';
 import { getGeminiModelChain, isGeminiConfigured } from './config/gemini.js';
+import adminRouter from './routes/adminRoutes.js';
 import authRouter from './routes/authRoutes.js';
 import projectRouter from './routes/projectRoutes.js';
 import scanRouter from './routes/scanRoutes.js';
@@ -13,14 +14,19 @@ import { initScanSocket } from './sockets/scanSocket.js';
 import { sendError, sendSuccess } from './utils/apiResponse.js';
 
 const PORT = Number(process.env.PORT || 4000);
-const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN || 'http://localhost:5173';
+const CLIENT_ORIGIN_RAW = process.env.CLIENT_ORIGIN || 'http://localhost:5173';
+const ALLOWED_CLIENT_ORIGINS = CLIENT_ORIGIN_RAW.split(',')
+  .map((o) => o.trim())
+  .filter(Boolean);
+const CORS_ORIGIN_OPTION =
+  ALLOWED_CLIENT_ORIGINS.length === 1 ? ALLOWED_CLIENT_ORIGINS[0] : ALLOWED_CLIENT_ORIGINS;
 
 const app = express();
 const server = http.createServer(app);
 
 const io = new SocketIOServer(server, {
   cors: {
-    origin: CLIENT_ORIGIN,
+    origin: CORS_ORIGIN_OPTION,
     methods: ['GET', 'POST'],
     credentials: true,
   },
@@ -29,7 +35,7 @@ const io = new SocketIOServer(server, {
 app.use(helmet());
 app.use(
   cors({
-    origin: CLIENT_ORIGIN,
+    origin: CORS_ORIGIN_OPTION,
     credentials: true,
   })
 );
@@ -38,6 +44,7 @@ app.use(express.json({ limit: '2mb' }));
 app.use('/api/auth', authRouter);
 app.use('/api/projects', projectRouter);
 app.use('/api/scans', scanRouter);
+app.use('/api/admin', adminRouter);
 
 app.get('/api/health', async (_req, res) => {
   let dbStatus = 'disconnected';
@@ -82,6 +89,8 @@ app.use((err, _req, res, _next) => {
 
 server.listen(PORT, () => {
   console.log(`[VibeSec Server] Berjalan di http://localhost:${PORT}`);
-  console.log(`[VibeSec Server] CORS whitelist: ${CLIENT_ORIGIN}`);
+  console.log(`[VibeSec Server] CORS whitelist: ${ALLOWED_CLIENT_ORIGINS.join(', ')}`);
   console.log(`[VibeSec Server] Gemini model chain: ${getGeminiModelChain().join(' -> ')}`);
 });
+
+export { app, io, server };
