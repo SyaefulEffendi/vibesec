@@ -13,9 +13,9 @@ const API_BASE = `http://${API_HOST}:5000`;
 const SECURE_MODE = import.meta.env.VITE_SECURE_MODE === 'true';
 
 // Dummy synthetic key khusus skenario benchmark OWASP A02 (bukan kunci sungguhan!)
-const DUMMY_PUBLIC_CLIENT_SECRET = SECURE_MODE
-  ? null
-  : 'AIzaSyDummyVibeSecTestKey8472910xYz9';
+// Diinjeksi oleh Vite define agar pada VITE_SECURE_MODE=true tidak tersisa di bundel JS dev maupun build
+const DUMMY_PUBLIC_CLIENT_SECRET =
+  typeof __VIBESEC_DEMO_CLIENT_KEY__ !== 'undefined' ? __VIBESEC_DEMO_CLIENT_KEY__ : null;
 
 const cardStyle = {
   background: '#ffffff',
