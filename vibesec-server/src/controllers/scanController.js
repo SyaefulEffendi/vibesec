@@ -23,29 +23,46 @@ function generateSessionToken() {
   return `VS-${partA}-${partB}`;
 }
 
-function probeLocalTcpPort(hostname, port, timeoutMs = 2500) {
-  return new Promise((resolve) => {
+function probeSingleHost(host, port, timeoutMs = 2000) {
+  return new Promise((resolve, reject) => {
     const start = Date.now();
-    const host = hostname === '[::1]' ? '::1' : hostname === 'localhost' ? '127.0.0.1' : hostname;
     const socket = new net.Socket();
     let settled = false;
 
-    const finish = (reachable) => {
+    const fail = () => {
+      if (settled) return;
+      settled = true;
+      socket.destroy();
+      reject(new Error('unreachable'));
+    };
+
+    socket.setTimeout(timeoutMs);
+    socket.once('connect', () => {
       if (settled) return;
       settled = true;
       socket.destroy();
       resolve({
-        reachable,
-        latencyMs: reachable ? Math.max(1, Date.now() - start) : null,
+        reachable: true,
+        latencyMs: Math.max(1, Date.now() - start),
       });
-    };
-
-    socket.setTimeout(timeoutMs);
-    socket.once('connect', () => finish(true));
-    socket.once('timeout', () => finish(false));
-    socket.once('error', () => finish(false));
+    });
+    socket.once('timeout', fail);
+    socket.once('error', fail);
     socket.connect(port, host);
   });
+}
+
+async function probeLocalTcpPort(hostname, port, timeoutMs = 2000) {
+  const candidates =
+    hostname === 'localhost'
+      ? ['127.0.0.1', '::1']
+      : [hostname === '[::1]' ? '::1' : hostname];
+
+  try {
+    return await Promise.any(candidates.map((h) => probeSingleHost(h, port, timeoutMs)));
+  } catch {
+    return { reachable: false, latencyMs: null };
+  }
 }
 
 /**
