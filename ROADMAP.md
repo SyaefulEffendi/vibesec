@@ -8,9 +8,9 @@ Panduan pengerjaan bertahap (**1 halaman atau 1 modul fitur per sesi**) untuk me
 
 | Metrik | Status |
 | :--- | :--- |
-| **Total Progres** | **27 / 29 Sesi Selesai (93%)** |
-| **Terakhir Selesai** | **Fase F (Sesi 24–27)** — Backend `scoreCalculator.js` (CRITICAL −25, HIGH −15, MEDIUM −7) & Single-Batch Google Gemini (`geminiRemediation.js`) + Compare/Settings API, Frontend Audit Report (`05`), `AiPromptModal` (`18`), State Akhir/Fallback (`16`), Riwayat Proyek (`17`), Before vs After (`06`), Referensi OWASP & Pengaturan |
-| **Target Berikutnya** | **Fase G — Sesi 28–29** — Panel Admin (`Figma 19`), Uji Akurasi Precision/Recall/F1 + Ekspor CSV Lampiran Bab 4 TA, & Finalisasi `README.md` Siap Sidang |
+| **Total Progres** | **29 / 29 Sesi Selesai (100% ✅ SELESAI)** |
+| **Terakhir Selesai** | **Fase G (Sesi 28–29)** — Panel Admin (`Figma 19`), Monitoring Kuota & Cache Gemini, Kalkulasi Otomatis **Precision 100% / Recall 100% / F1-Score 100%** + Ekspor CSV Lampiran Bab 4, Grand E2E Live Gemini (`32 dtk`), & Finalisasi `README.md` Siap Sidang & VPS |
+| **Target Berikutnya** | **Proyek Selesai 100% — Siap Demo Sidang TA & Deployment VPS!** |
 
 | Fase | Progres | Status |
 | :--- | :---: | :--- |
@@ -20,7 +20,7 @@ Panduan pengerjaan bertahap (**1 halaman atau 1 modul fitur per sesi**) untuk me
 | **Fase D — Target Uji Terkontrol & Core Local DAST Agent** | 4 / 4 | ✅ SELESAI |
 | **Fase E — 5 Modul Aturan OWASP Top 10 di `vibesec-agent`** | 5 / 5 | ✅ SELESAI |
 | **Fase F — Scoring, Gemini AI Remediation, Laporan & Before-After** | 4 / 4 | ✅ SELESAI |
-| **Fase G — Panel Admin, Uji Akurasi TA & Siap Sidang** | 0 / 2 | ⏳ BELUM |
+| **Fase G — Panel Admin, Uji Akurasi TA & Siap Sidang** | 2 / 2 | ✅ SELESAI |
 
 **Keterangan Label:** `✅ SELESAI` = sudah dikerjakan & di-push ke GitHub · `🔄 SEDANG DIKERJAKAN` = sedang berlangsung · `⏳ BELUM` = belum dikerjakan.
 
@@ -66,5 +66,5 @@ Panduan pengerjaan bertahap (**1 halaman atau 1 modul fitur per sesi**) untuk me
 - [x] `✅ SELESAI` **Sesi 27:** Frontend halaman **Referensi OWASP Top 10** & **Pengaturan Akun / Keamanan Sesi**.
 
 ## Fase G — Panel Admin, Uji Akurasi TA & Siap Sidang
-- [ ] `⏳ BELUM` **Sesi 28:** Backend & Frontend **Panel Admin (`Figma 19`)** — monitoring pengguna/kuota/cache-hit Gemini, kalkulasi **Precision / Recall / F1-Score**, dan **Ekspor CSV** lampiran Bab 4 TA.
-- [ ] `⏳ BELUM` **Sesi 29:** Uji End-to-End (Black-Box, performa <= 60 detik, skenario demo *Before vs After*) & finalisasi `README.md` siap sidang TA.
+- [x] `✅ SELESAI` **Sesi 28:** Backend & Frontend **Panel Admin (`Figma 19`)** — monitoring pengguna/kuota/cache-hit Gemini, kalkulasi **Precision / Recall / F1-Score**, dan **Ekspor CSV** lampiran Bab 4 TA.
+- [x] `✅ SELESAI` **Sesi 29:** Uji End-to-End (Black-Box, performa <= 60 detik, skenario demo *Before vs After*) & finalisasi `README.md` siap sidang TA.
