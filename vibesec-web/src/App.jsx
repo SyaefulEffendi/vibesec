@@ -2,13 +2,18 @@ import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AppShell } from './components/layout/AppShell';
 import { Card } from './components/ui/Card';
 import { useAuth } from './context/AuthContext';
+import BeforeAfterPage from './pages/BeforeAfterPage';
 import DashboardPage from './pages/DashboardPage';
 import ForgotPasswordPage from './pages/ForgotPasswordPage';
 import LandingPage from './pages/LandingPage';
 import LiveScanPage from './pages/LiveScanPage';
 import LoginPage from './pages/LoginPage';
 import NewScanPage from './pages/NewScanPage';
+import OwaspReferencePage from './pages/OwaspReferencePage';
+import ProjectHistoryPage from './pages/ProjectHistoryPage';
 import RegisterOtpPage from './pages/RegisterOtpPage';
+import ScanReportPage from './pages/ScanReportPage';
+import SettingsPage from './pages/SettingsPage';
 
 function AuthLoadingScreen() {
   return (
@@ -110,16 +115,28 @@ export default function App() {
         }
       />
 
-      {/* Placeholder terintegrasi AppShell untuk Fase F & G */}
+      {/* Fase F — Audit Report (05), Riwayat Proyek (17), Before vs After (06), OWASP & Pengaturan */}
+      <Route
+        path="/scans/:id/report"
+        element={
+          <ProtectedRoute>
+            <ScanReportPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/scan/:id/report"
+        element={
+          <ProtectedRoute>
+            <ScanReportPage />
+          </ProtectedRoute>
+        }
+      />
       <Route
         path="/history"
         element={
           <ProtectedRoute>
-            <UpcomingFeaturePage
-              title="Riwayat Audit Proyek"
-              phase="Fase F · Sesi 26"
-              description="Daftar riwayat audit lengkap per proyek dan garis progres skor (Figma 17) akan diaktifkan pada Fase F."
-            />
+            <ProjectHistoryPage />
           </ProtectedRoute>
         }
       />
@@ -127,11 +144,7 @@ export default function App() {
         path="/before-after"
         element={
           <ProtectedRoute>
-            <UpcomingFeaturePage
-              title="Before vs After (Validasi Sidang TA)"
-              phase="Fase F · Sesi 26"
-              description="Grafik perbandingan skor dan temuan sebelum vs sesudah perbaikan prompt AI (Figma 06) akan diaktifkan pada Fase F."
-            />
+            <BeforeAfterPage />
           </ProtectedRoute>
         }
       />
@@ -139,11 +152,7 @@ export default function App() {
         path="/owasp"
         element={
           <ProtectedRoute>
-            <UpcomingFeaturePage
-              title="Referensi OWASP Top 10 Runtime"
-              phase="Fase F · Sesi 27"
-              description="Dokumentasi ringkas 5 kategori runtime OWASP Top 10 (A01, A02, A03, A05, A07) berbahasa Indonesia akan diaktifkan pada Fase F."
-            />
+            <OwaspReferencePage />
           </ProtectedRoute>
         }
       />
@@ -151,11 +160,7 @@ export default function App() {
         path="/settings"
         element={
           <ProtectedRoute>
-            <UpcomingFeaturePage
-              title="Pengaturan Akun & Keamanan Sesi"
-              phase="Fase F · Sesi 27"
-              description="Pengaturan profil, ganti password, dan pencabutan sesi perangkat aktif akan diaktifkan pada Fase F."
-            />
+            <SettingsPage />
           </ProtectedRoute>
         }
       />
