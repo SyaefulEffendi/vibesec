@@ -8,15 +8,15 @@ Panduan pengerjaan bertahap (**1 halaman atau 1 modul fitur per sesi**) untuk me
 
 | Metrik | Status |
 | :--- | :--- |
-| **Total Progres** | **8 / 29 Sesi Selesai (28%)** |
-| **Terakhir Selesai** | **Fase B (Sesi 02–08)** — Autentikasi End-to-End Lengkap (Login, Register OTP 3 Langkah + Error States, Lupa/Reset Password + Cabut Sesi, Kuota WIB) |
-| **Target Berikutnya** | **Fase C — Sesi 09** — Backend `projectController.js` & `scanController.js` (CRUD proyek, validasi localhost, `ScanSession` TTL 10 menit) |
+| **Total Progres** | **14 / 29 Sesi Selesai (48%)** |
+| **Terakhir Selesai** | **Fase C (Sesi 09–14)** — Dashboard (`03, 12`), Quick Scan Setup & 4 State (`13`), Waiting Agent (`14`), Live Scan Monitor (`04`), Backend Proyek/Scan & Isolated Socket.io Rooms |
+| **Target Berikutnya** | **Fase D — Sesi 15–18** — `vulnerable-test-app` (`:3000` & `:5000`) + Core `vibesec-agent` (Playwright visual bounding box, BFS Pre-Auth, DOM Diff Post-Auth, Backend Port Sniffer) |
 
 | Fase | Progres | Status |
 | :--- | :---: | :--- |
 | **Fase A — Fondasi Monorepo, Database & Halaman Utama** | 1 / 1 | ✅ SELESAI |
 | **Fase B — Autentikasi, OTP Email & Reset Password** | 7 / 7 | ✅ SELESAI |
-| **Fase C — Dashboard, Manajemen Proyek & WebSocket Room** | 0 / 6 | ⏳ BELUM |
+| **Fase C — Dashboard, Manajemen Proyek & WebSocket Room** | 6 / 6 | ✅ SELESAI |
 | **Fase D — Target Uji Terkontrol & Core Local DAST Agent** | 0 / 4 | ⏳ BELUM |
 | **Fase E — 5 Modul Aturan OWASP Top 10 di `vibesec-agent`** | 0 / 5 | ⏳ BELUM |
 | **Fase F — Scoring, Gemini AI Remediation, Laporan & Before-After** | 0 / 4 | ⏳ BELUM |
@@ -39,12 +39,12 @@ Panduan pengerjaan bertahap (**1 halaman atau 1 modul fitur per sesi**) untuk me
 - [x] `✅ SELESAI` **Sesi 08:** Frontend halaman **Lupa Password 3 Langkah & Reset Berhasil (`Figma 20, 21, 22, 22b`)**.
 
 ## Fase C — Dashboard, Manajemen Proyek & WebSocket Room
-- [ ] `⏳ BELUM` **Sesi 09:** Backend `projectController.js` & `scanController.js` — CRUD proyek, strict localhost validator, pembuatan `ScanSession` (`session_token` TTL 10 menit).
-- [ ] `⏳ BELUM` **Sesi 10:** Backend WebSocket Room Terisolasi (`scanSocket.js`) — handshake Agent, kunci token sekali pakai, streaming log & state machine `ScanStatus`.
-- [ ] `⏳ BELUM` **Sesi 11:** Frontend `AppShell` + Sidebar + halaman **Dashboard & Empty State (`Figma 03, 12`)**.
-- [ ] `⏳ BELUM` **Sesi 12:** Frontend **Scan Setup Form & 4 Kondisi Validasi/Error** (non-localhost, port mati, kuota habis, koneksi putus — `Figma 13`).
-- [ ] `⏳ BELUM` **Sesi 13:** Frontend halaman **Menunggu Local Agent (`Figma 14`)** lengkap dengan tombol salin perintah CLI & hitung mundur TTL 10 menit.
-- [ ] `⏳ BELUM` **Sesi 14:** Frontend **Live Scan Monitor (`Figma 04`)** — progres 4 fase, penghitung Peringatan/Info/Lulus, dan terminal log WebSocket real-time.
+- [x] `✅ SELESAI` **Sesi 09:** Backend `projectController.js` & `scanController.js` — CRUD proyek, strict localhost validator, pembuatan `ScanSession` (`session_token` TTL 10 menit).
+- [x] `✅ SELESAI` **Sesi 10:** Backend WebSocket Room Terisolasi (`scanSocket.js`) — handshake Agent, kunci token sekali pakai, streaming log & state machine `ScanStatus`.
+- [x] `✅ SELESAI` **Sesi 11:** Frontend `AppShell` + Sidebar + halaman **Dashboard & Empty State (`Figma 03, 12`)**.
+- [x] `✅ SELESAI` **Sesi 12:** Frontend **Scan Setup Form & 4 Kondisi Validasi/Error** (non-localhost, port mati, kuota habis, koneksi putus — `Figma 13`).
+- [x] `✅ SELESAI` **Sesi 13:** Frontend halaman **Menunggu Local Agent (`Figma 14`)** lengkap dengan tombol salin perintah CLI & hitung mundur TTL 10 menit.
+- [x] `✅ SELESAI` **Sesi 14:** Frontend **Live Scan Monitor (`Figma 04`)** — progres 4 fase, penghitung Peringatan/Info/Lulus, dan terminal log WebSocket real-time.
 
 ## Fase D — Target Uji Terkontrol & Core Local DAST Agent
 - [ ] `⏳ BELUM` **Sesi 15:** `vulnerable-test-app` Backend (`:5000`, bound `127.0.0.1`) — tanam celah terukur A01, A03, A05, A07 + endpoint aman (*safe controls*).
