@@ -10,6 +10,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { AppShell } from '../components/layout/AppShell';
+import { FailedScanCard, GeneratingReportCard } from '../components/report/ScanEndStateCards';
 import { LiveScanMonitor } from '../components/scanner/LiveScanMonitor';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
@@ -194,13 +195,7 @@ export default function LiveScanPage() {
 
     socket.on('scan:completed', () => {
       refreshMe();
-      // Muat ulang detail laporan akhir
-      apiClient
-        .get(`/scans/${id}`)
-        .then(({ data }) => {
-          if (data?.data) setScanData(data.data);
-        })
-        .catch(() => {});
+      navigate(`/scans/${id}/report`, { replace: true });
     });
 
     socket.connect();
@@ -259,6 +254,13 @@ export default function LiveScanPage() {
     await handleCancelSession();
   }
 
+  const activeStatusResolved = liveState?.status || scanData?.session?.status;
+  useEffect(() => {
+    if (activeStatusResolved === 'COMPLETED') {
+      navigate(`/scans/${id}/report`, { replace: true });
+    }
+  }, [activeStatusResolved, id, navigate]);
+
   if (loading) {
     return (
       <AppShell>
@@ -286,15 +288,35 @@ export default function LiveScanPage() {
     );
   }
 
-  const { session, project, npxCommand, localCommand } = scanData;
-  const activeStatus = liveState?.status || session.status;
+  const { session, project, npxCommand, localCommand, findings = [] } = scanData;
+  const activeStatus = activeStatusResolved;
+
+  // === COMPLETED -> LANGSUNG BUKA AUDIT REPORT PENUH (FIGMA 05) ===
+  if (activeStatus === 'COMPLETED') {
+    return (
+      <AppShell>
+        <div className="flex min-h-[340px] items-center justify-center">
+          <div className="rounded-[16px] border-2 border-[#191A23] bg-white px-6 py-4 font-mono text-[13px] font-semibold shadow-[4px_4px_0px_0px_#191A23]">
+            Membuka Laporan Audit Keamanan...
+          </div>
+        </div>
+      </AppShell>
+    );
+  }
+
+  // === GENERATING_REPORT -> FIGMA 16 Card Menyusun Laporan ===
+  if (activeStatus === 'GENERATING_REPORT') {
+    return (
+      <AppShell>
+        <div className="py-8">
+          <GeneratingReportCard project={project} session={session} liveState={liveState} />
+        </div>
+      </AppShell>
+    );
+  }
 
   // === ACTIVE SCANNING STATES -> FIGMA 04 Live Scan Monitor ===
-  if (
-    ['SCANNING_PRE_AUTH', 'WAITING_USER_LOGIN', 'SCANNING_POST_AUTH', 'GENERATING_REPORT'].includes(
-      activeStatus
-    )
-  ) {
+  if (['SCANNING_PRE_AUTH', 'WAITING_USER_LOGIN', 'SCANNING_POST_AUTH'].includes(activeStatus)) {
     return (
       <LiveScanMonitor
         session={session}
@@ -555,41 +577,44 @@ export default function LiveScanPage() {
     );
   }
 
-  // === CANCELLED / FAILED / COMPLETED Summary ===
+  // === FAILED (Crash Detector — Figma 16) ===
+  if (activeStatus === 'FAILED') {
+    return (
+      <AppShell>
+        <div className="py-8">
+          <FailedScanCard
+            project={project}
+            session={session}
+            findingsCount={findings.length}
+            onViewPartial={findings.length > 0 ? () => navigate(`/scans/${id}/report`) : null}
+            onRetryScan={() => navigate('/scan/new')}
+          />
+        </div>
+      </AppShell>
+    );
+  }
+
+  // === CANCELLED Summary ===
   return (
     <AppShell>
       <Card className="mx-auto max-w-2xl space-y-5 p-8">
         <div className="flex items-center gap-3">
-          <span
-            className={`flex h-11 w-11 items-center justify-center rounded-full border-2 border-[#191A23] ${
-              activeStatus === 'COMPLETED' ? 'bg-[#B9FF66]' : 'bg-[#F6F6F8]'
-            }`}
-          >
-            {activeStatus === 'COMPLETED' ? (
-              <Check className="h-5 w-5 stroke-[2.5]" aria-hidden="true" />
-            ) : (
-              <Terminal className="h-5 w-5" aria-hidden="true" />
-            )}
+          <span className="flex h-11 w-11 items-center justify-center rounded-full border-2 border-[#191A23] bg-[#F6F6F8]">
+            <Terminal className="h-5 w-5" aria-hidden="true" />
           </span>
           <div>
             <p className="font-mono text-[11px] font-bold text-[#5C5E6B]">
               {session.sessionToken} · {activeStatus}
             </p>
             <h1 className="text-[22px] font-bold text-[#191A23]">
-              {activeStatus === 'COMPLETED'
-                ? `Audit ${project.projectName} selesai (Skor ${session.securityScore}/100 · Grade ${session.securityGrade})`
-                : activeStatus === 'FAILED'
-                  ? `Pemindaian ${project.projectName} dihentikan`
-                  : `Sesi audit ${project.projectName} dibatalkan`}
+              Sesi audit {project.projectName} dibatalkan
             </h1>
           </div>
         </div>
 
         <p className="text-[14px] leading-relaxed text-[#5C5E6B]">
           {session.errorMessage ||
-            (activeStatus === 'COMPLETED'
-              ? 'Laporan lengkap Audit Report (Figma 05) dan Modal Prompt Gemini AI akan diaktifkan pada Fase F.'
-              : 'Kuota harianmu tidak terpotong karena sesi belum menyelesaikan laporan.')}
+            'Kuota harianmu tidak terpotong karena sesi belum menyelesaikan laporan.'}
         </p>
 
         <div className="flex flex-wrap gap-3">

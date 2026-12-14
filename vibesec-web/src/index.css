@@ -126,3 +126,34 @@ progress.vibesec-progress-ring::-moz-progress-bar {
   background-color: rgba(185, 255, 102, 0.12);
   border: 2px dashed #B9FF66;
 }
+
+/* Native <dialog> modal scroll containment & backdrop (Modern Web Guidance) */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  background: rgba(25, 26, 35, 0.62);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* Clean PDF export layout for Audit Report (05) & Before vs After (06) */
+@media print {
+  aside,
+  .no-print {
+    display: none !important;
+  }
+
+  body,
+  main {
+    background: #ffffff !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+}
