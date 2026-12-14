@@ -1,0 +1,380 @@
+import crypto from 'node:crypto';
+import net from 'node:net';
+import { prisma } from '../config/prisma.js';
+import { sendError, sendSuccess } from '../utils/apiResponse.js';
+import { validateLocalhostUrl } from '../utils/localhostValidator.js';
+import {
+  broadcastScanCancelled,
+  getLiveRoomSnapshot,
+  setSessionOptions,
+} from '../sockets/scanSocket.js';
+
+const TOKEN_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const SESSION_TOKEN_TTL_MS = 10 * 60 * 1000; // 10 menit sesuai Figma 14 & PRD v2.1.0
+
+function generateSessionToken() {
+  const bytes = crypto.randomBytes(8);
+  let partA = '';
+  let partB = '';
+  for (let i = 0; i < 4; i += 1) {
+    partA += TOKEN_ALPHABET[bytes[i] % TOKEN_ALPHABET.length];
+    partB += TOKEN_ALPHABET[bytes[i + 4] % TOKEN_ALPHABET.length];
+  }
+  return `VS-${partA}-${partB}`;
+}
+
+function probeLocalTcpPort(hostname, port, timeoutMs = 2500) {
+  return new Promise((resolve) => {
+    const start = Date.now();
+    const host = hostname === '[::1]' ? '::1' : hostname === 'localhost' ? '127.0.0.1' : hostname;
+    const socket = new net.Socket();
+    let settled = false;
+
+    const finish = (reachable) => {
+      if (settled) return;
+      settled = true;
+      socket.destroy();
+      resolve({
+        reachable,
+        latencyMs: reachable ? Math.max(1, Date.now() - start) : null,
+      });
+    };
+
+    socket.setTimeout(timeoutMs);
+    socket.once('connect', () => finish(true));
+    socket.once('timeout', () => finish(false));
+    socket.once('error', () => finish(false));
+    socket.connect(port, host);
+  });
+}
+
+/**
+ * POST /api/scans/check-target (FR-CONN-01 & FR-CONN-02, Figma 03 & 13)
+ * Memvalidasi URL localhost dan mengecek cepat apakah port lokal sedang listening.
+ */
+export async function checkLocalTarget(req, res, next) {
+  try {
+    const rawUrl = req.body?.targetUrl ?? req.body?.target_url ?? '';
+    const urlCheck = validateLocalhostUrl(rawUrl);
+
+    if (!urlCheck.valid) {
+      return sendError(res, {
+        status: 400,
+        message: urlCheck.error,
+        error: 'INVALID_LOCALHOST_URL',
+      });
+    }
+
+    const probe = await probeLocalTcpPort(urlCheck.hostname, urlCheck.port, 2500);
+
+    return sendSuccess(res, {
+      message: probe.reachable
+        ? `Port ${urlCheck.port} aktif listening (${probe.latencyMs} ms).`
+        : `Port ${urlCheck.port} tidak merespons.`,
+      data: {
+        normalizedUrl: urlCheck.normalizedUrl,
+        port: urlCheck.port,
+        reachable: probe.reachable,
+        latencyMs: probe.latencyMs,
+        checkedAt: new Date().toISOString(),
+      },
+    });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+/**
+ * POST /api/scans (Protected by requireAuth & requireScanQuota)
+ * Membuat sesi pemindaian baru (WAITING_AGENT) dengan session_token unik ber-TTL 10 menit.
+ */
+export async function createScanSession(req, res, next) {
+  try {
+    const { projectId, options = {} } = req.body || {};
+    const rawName = req.body?.projectName ?? req.body?.project_name ?? '';
+    const rawUrl = req.body?.targetUrl ?? req.body?.target_url ?? '';
+
+    let project = null;
+
+    if (projectId) {
+      project = await prisma.project.findUnique({ where: { id: String(projectId) } });
+      if (!project) {
+        return sendError(res, {
+          status: 404,
+          message: 'Proyek tidak ditemukan.',
+          error: 'PROJECT_NOT_FOUND',
+        });
+      }
+      if (project.user_id !== req.user.id && req.user.role !== 'ADMIN') {
+        return sendError(res, {
+          status: 403,
+          message: 'Kamu tidak memiliki izin memindai proyek ini.',
+          error: 'FORBIDDEN',
+        });
+      }
+    } else {
+      const projectName = String(rawName).trim();
+      if (projectName.length < 2 || projectName.length > 120) {
+        return sendError(res, {
+          status: 400,
+          message: 'Nama proyek wajib diisi (minimal 2 dan maksimal 120 karakter).',
+          error: 'VALIDATION_ERROR',
+        });
+      }
+
+      const urlCheck = validateLocalhostUrl(rawUrl);
+      if (!urlCheck.valid) {
+        return sendError(res, {
+          status: 400,
+          message: urlCheck.error,
+          error: 'INVALID_LOCALHOST_URL',
+        });
+      }
+
+      // Gunakan proyek yang sudah ada jika user memakai nama & URL yang sama, atau buat baru
+      project = await prisma.project.findFirst({
+        where: {
+          user_id: req.user.id,
+          project_name: projectName,
+          target_url: urlCheck.normalizedUrl,
+        },
+      });
+
+      if (!project) {
+        project = await prisma.project.create({
+          data: {
+            user_id: req.user.id,
+            project_name: projectName,
+            target_url: urlCheck.normalizedUrl,
+            primary_port: urlCheck.port,
+          },
+        });
+      }
+    }
+
+    const lastScan = await prisma.scanSession.findFirst({
+      where: { project_id: project.id },
+      orderBy: { scan_number: 'desc' },
+      select: { scan_number: true },
+    });
+
+    const scanNumber = (lastScan?.scan_number || 0) + 1;
+    const sessionToken = generateSessionToken();
+    const tokenExpiresAt = new Date(Date.now() + SESSION_TOKEN_TTL_MS);
+
+    const normalizedOptions = {
+      backendPortSniffer: options.backendPortSniffer !== false,
+      playwrightHeaded: options.playwrightHeaded !== false,
+      interactiveLogin: options.skipPostAuth ? false : options.interactiveLogin !== false,
+      skipPostAuth: Boolean(options.skipPostAuth),
+    };
+
+    const session = await prisma.scanSession.create({
+      data: {
+        project_id: project.id,
+        session_token: sessionToken,
+        token_expires_at: tokenExpiresAt,
+        agent_connected: false,
+        scan_number: scanNumber,
+        status: 'WAITING_AGENT',
+      },
+    });
+
+    // Simpan opsi runtime untuk sesi WebSocket ini
+    setSessionOptions(sessionToken, normalizedOptions);
+
+    return sendSuccess(res, {
+      status: 201,
+      message: 'Sesi audit DAST dibuat. Jalankan local agent di terminal untuk memulai pemindaian.',
+      data: {
+        session: {
+          id: session.id,
+          projectId: session.project_id,
+          sessionToken: session.session_token,
+          tokenExpiresAt: session.token_expires_at,
+          agentConnected: session.agent_connected,
+          scanNumber: session.scan_number,
+          status: session.status,
+          startedAt: session.started_at,
+        },
+        project: {
+          id: project.id,
+          projectName: project.project_name,
+          targetUrl: project.target_url,
+          primaryPort: project.primary_port,
+          backendPort: project.backend_port,
+        },
+        options: normalizedOptions,
+        npxCommand: `npx vibesec-agent --token ${sessionToken}`,
+        localCommand: `npm run agent -- --token ${sessionToken}`,
+        quota: req.quota,
+      },
+    });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+/**
+ * GET /api/scans/:id
+ * Mengembalikan detail sesi scan + findings + snapshot live WebSocket (jika aktif).
+ */
+export async function getScanSession(req, res, next) {
+  try {
+    const { id } = req.params;
+    const session = await prisma.scanSession.findUnique({
+      where: { id },
+      include: {
+        project: {
+          select: {
+            id: true,
+            user_id: true,
+            project_name: true,
+            target_url: true,
+            primary_port: true,
+            backend_port: true,
+          },
+        },
+        findings: {
+          orderBy: [{ status_badge: 'asc' }, { severity: 'asc' }],
+        },
+      },
+    });
+
+    if (!session) {
+      return sendError(res, {
+        status: 404,
+        message: 'Sesi pemindaian tidak ditemukan.',
+        error: 'SCAN_NOT_FOUND',
+      });
+    }
+
+    if (session.project.user_id !== req.user.id && req.user.role !== 'ADMIN') {
+      return sendError(res, {
+        status: 403,
+        message: 'Kamu tidak memiliki izin melihat sesi pemindaian ini.',
+        error: 'FORBIDDEN',
+      });
+    }
+
+    // Auto-expire jika WAITING_AGENT sudah lewat 10 menit
+    let currentStatus = session.status;
+    if (
+      currentStatus === 'WAITING_AGENT' &&
+      !session.agent_connected &&
+      session.token_expires_at.getTime() < Date.now()
+    ) {
+      await prisma.scanSession.update({
+        where: { id: session.id },
+        data: {
+          status: 'CANCELLED',
+          error_message: 'Token sesi kedaluwarsa (melebihi 10 menit).',
+          completed_at: new Date(),
+        },
+      });
+      currentStatus = 'CANCELLED';
+    }
+
+    const live = getLiveRoomSnapshot(session.session_token);
+
+    return sendSuccess(res, {
+      message: 'Detail sesi pemindaian berhasil diambil.',
+      data: {
+        session: {
+          id: session.id,
+          projectId: session.project_id,
+          sessionToken: session.session_token,
+          tokenExpiresAt: session.token_expires_at,
+          agentConnected: session.agent_connected,
+          scanNumber: session.scan_number,
+          status: currentStatus,
+          securityScore: session.security_score,
+          securityGrade: session.security_grade,
+          warningCount: session.warning_count,
+          infoCount: session.info_count,
+          passCount: session.pass_count,
+          durationSeconds: session.duration_seconds,
+          llmModelUsed: session.llm_model_used,
+          llmSource: session.llm_source,
+          errorMessage: session.error_message,
+          startedAt: session.started_at,
+          completedAt: session.completed_at,
+        },
+        project: {
+          id: session.project.id,
+          projectName: session.project.project_name,
+          targetUrl: session.project.target_url,
+          primaryPort: session.project.primary_port,
+          backendPort: session.project.backend_port,
+        },
+        findings: session.findings,
+        live,
+        npxCommand: `npx vibesec-agent --token ${session.session_token}`,
+        localCommand: `npm run agent -- --token ${session.session_token}`,
+      },
+    });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+/**
+ * POST /api/scans/:id/cancel
+ * Membatalkan sesi yang sedang menunggu atau berjalan tanpa memotong kuota harian.
+ */
+export async function cancelScanSession(req, res, next) {
+  try {
+    const { id } = req.params;
+    const session = await prisma.scanSession.findUnique({
+      where: { id },
+      include: {
+        project: { select: { user_id: true } },
+      },
+    });
+
+    if (!session) {
+      return sendError(res, {
+        status: 404,
+        message: 'Sesi pemindaian tidak ditemukan.',
+        error: 'SCAN_NOT_FOUND',
+      });
+    }
+
+    if (session.project.user_id !== req.user.id && req.user.role !== 'ADMIN') {
+      return sendError(res, {
+        status: 403,
+        message: 'Kamu tidak memiliki izin membatalkan sesi ini.',
+        error: 'FORBIDDEN',
+      });
+    }
+
+    if (session.status === 'COMPLETED') {
+      return sendError(res, {
+        status: 400,
+        message: 'Sesi yang sudah selesai tidak dapat dibatalkan.',
+        error: 'SCAN_ALREADY_COMPLETED',
+      });
+    }
+
+    const updated = await prisma.scanSession.update({
+      where: { id: session.id },
+      data: {
+        status: 'CANCELLED',
+        error_message: req.body?.reason || 'Sesi dibatalkan oleh pengguna.',
+        completed_at: new Date(),
+      },
+    });
+
+    broadcastScanCancelled(session.session_token, updated.error_message);
+
+    return sendSuccess(res, {
+      message: 'Sesi pemindaian dibatalkan. Kuota harian tidak terpotong.',
+      data: {
+        id: updated.id,
+        status: updated.status,
+      },
+    });
+  } catch (err) {
+    return next(err);
+  }
+}

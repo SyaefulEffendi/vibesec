@@ -1,0 +1,525 @@
+import jwt from 'jsonwebtoken';
+import { prisma } from '../config/prisma.js';
+
+const MAX_LOG_ENTRIES = 200;
+const AGENT_RECONNECT_WINDOW_MS = 2 * 60 * 1000; // 2 menit sesuai Figma 13
+const INVALID_HANDSHAKE_WINDOW_MS = 10 * 60 * 1000;
+const MAX_INVALID_HANDSHAKES_PER_IP = 10;
+
+const ALLOWED_AGENT_STATUSES = new Set([
+  'SCANNING_PRE_AUTH',
+  'WAITING_USER_LOGIN',
+  'SCANNING_POST_AUTH',
+  'GENERATING_REPORT',
+  'FAILED',
+]);
+
+const roomStates = new Map();
+const invalidHandshakeTracker = new Map();
+let ioInstance = null;
+
+function formatWibHms(date = new Date()) {
+  const parts = new Intl.DateTimeFormat('id-ID', {
+    timeZone: 'Asia/Jakarta',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  }).formatToParts(date);
+  const hh = parts.find((p) => p.type === 'hour')?.value || '00';
+  const mm = parts.find((p) => p.type === 'minute')?.value || '00';
+  const ss = parts.find((p) => p.type === 'second')?.value || '00';
+  return `${hh}:${mm}:${ss}`;
+}
+
+function getOrCreateRoomState(sessionToken) {
+  let state = roomStates.get(sessionToken);
+  if (!state) {
+    state = {
+      sessionToken,
+      options: {
+        backendPortSniffer: true,
+        playwrightHeaded: true,
+        interactiveLogin: true,
+        skipPostAuth: false,
+      },
+      status: 'WAITING_AGENT',
+      agentSocketId: null,
+      agentConnected: false,
+      agentVersion: null,
+      agentDisconnectedAt: null,
+      backendPort: null,
+      counts: { warning: 0, info: 0, pass: 0 },
+      progress: {
+        preAuth: { status: 'pending', detail: 'Menunggu agent...' },
+        loginPause: { status: 'pending', detail: 'Menunggu Fase 1 selesai' },
+        postAuth: { status: 'pending', detail: 'Menunggu sesi login', percent: 0 },
+        remediation: { status: 'pending', detail: 'Menunggu payload agent' },
+      },
+      telemetry: {
+        currentUrl: null,
+        currentElement: null,
+        activePayload: null,
+        domDiffCount: 0,
+        blacklistSkipped: 0,
+        blacklistSamples: [],
+      },
+      logs: [],
+      updatedAt: new Date().toISOString(),
+    };
+    roomStates.set(sessionToken, state);
+  }
+  return state;
+}
+
+function appendRoomLog(state, { level = 'info', message, owasp = null, badge = null }) {
+  const entry = {
+    id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    time: formatWibHms(),
+    level,
+    message: String(message || ''),
+    owasp,
+    badge,
+  };
+  state.logs.push(entry);
+  if (state.logs.length > MAX_LOG_ENTRIES) {
+    state.logs.splice(0, state.logs.length - MAX_LOG_ENTRIES);
+  }
+  if (badge === 'PERINGATAN') state.counts.warning += 1;
+  else if (badge === 'INFO') state.counts.info += 1;
+  else if (badge === 'LULUS') state.counts.pass += 1;
+  state.updatedAt = new Date().toISOString();
+  return entry;
+}
+
+function isIpHandshakeBlocked(ip) {
+  const now = Date.now();
+  const list = (invalidHandshakeTracker.get(ip) || []).filter(
+    (ts) => now - ts < INVALID_HANDSHAKE_WINDOW_MS
+  );
+  invalidHandshakeTracker.set(ip, list);
+  return list.length >= MAX_INVALID_HANDSHAKES_PER_IP;
+}
+
+function recordInvalidHandshake(ip) {
+  const now = Date.now();
+  const list = (invalidHandshakeTracker.get(ip) || []).filter(
+    (ts) => now - ts < INVALID_HANDSHAKE_WINDOW_MS
+  );
+  list.push(now);
+  invalidHandshakeTracker.set(ip, list);
+}
+
+async function authenticateDashboardSocket(token) {
+  if (!token || !process.env.JWT_SECRET) return null;
+  try {
+    const payload = jwt.verify(token, process.env.JWT_SECRET, { issuer: 'vibesec-server' });
+    const user = await prisma.user.findUnique({
+      where: { id: payload.sub },
+      select: { id: true, email: true, role: true, is_verified: true, token_version: true },
+    });
+    if (!user || !user.is_verified || user.token_version !== payload.tv) return null;
+    return user;
+  } catch {
+    return null;
+  }
+}
+
+export function setSessionOptions(sessionToken, options) {
+  const state = getOrCreateRoomState(sessionToken);
+  state.options = { ...state.options, ...options };
+  appendRoomLog(state, {
+    level: 'system',
+    message: `ws:room ${sessionToken} dibuat — menunggu local agent`,
+  });
+}
+
+export function getLiveRoomSnapshot(sessionToken) {
+  const state = roomStates.get(sessionToken);
+  if (!state) return null;
+  return {
+    status: state.status,
+    agentConnected: state.agentConnected,
+    agentVersion: state.agentVersion,
+    agentDisconnectedAt: state.agentDisconnectedAt,
+    backendPort: state.backendPort,
+    counts: state.counts,
+    progress: state.progress,
+    telemetry: state.telemetry,
+    options: state.options,
+    logs: state.logs,
+    updatedAt: state.updatedAt,
+  };
+}
+
+export function broadcastScanCancelled(sessionToken, reason) {
+  const state = roomStates.get(sessionToken);
+  if (state) {
+    state.status = 'CANCELLED';
+    appendRoomLog(state, { level: 'warn', message: reason || 'Sesi dibatalkan.' });
+  }
+  if (ioInstance) {
+    ioInstance.to(`scan:${sessionToken}`).emit('scan:cancelled', {
+      sessionToken,
+      status: 'CANCELLED',
+      reason: reason || 'Sesi dibatalkan oleh pengguna.',
+    });
+  }
+}
+
+export function initScanSocket(io) {
+  ioInstance = io;
+
+  io.on('connection', (socket) => {
+    socket.on('ping:vibesec', () => {
+      socket.emit('pong:vibesec', { ok: true, timestamp: new Date().toISOString() });
+    });
+
+    // === 1. DASHBOARD WEB JOIN ROOM (Terautentikasi JWT & Ownership Check) ===
+    socket.on('dashboard:join', async ({ sessionToken } = {}, ack) => {
+      try {
+        const jwtToken = socket.handshake.auth?.token;
+        const user = await authenticateDashboardSocket(jwtToken);
+        if (!user) {
+          const err = { ok: false, error: 'UNAUTHORIZED', message: 'Sesi login tidak valid.' };
+          ack?.(err);
+          socket.emit('scan:error', err);
+          return;
+        }
+
+        const normalizedToken = String(sessionToken || '').trim();
+        const session = await prisma.scanSession.findUnique({
+          where: { session_token: normalizedToken },
+          include: {
+            project: {
+              select: {
+                id: true,
+                user_id: true,
+                project_name: true,
+                target_url: true,
+                primary_port: true,
+                backend_port: true,
+              },
+            },
+          },
+        });
+
+        if (!session) {
+          const err = { ok: false, error: 'SCAN_NOT_FOUND', message: 'Room sesi scan tidak ditemukan.' };
+          ack?.(err);
+          socket.emit('scan:error', err);
+          return;
+        }
+
+        if (session.project.user_id !== user.id && user.role !== 'ADMIN') {
+          const err = { ok: false, error: 'FORBIDDEN', message: 'Akses room ditolak.' };
+          ack?.(err);
+          socket.emit('scan:error', err);
+          return;
+        }
+
+        const roomName = `scan:${normalizedToken}`;
+        await socket.join(roomName);
+        socket.data.role = 'dashboard';
+        socket.data.userId = user.id;
+        socket.data.sessionToken = normalizedToken;
+
+        const state = getOrCreateRoomState(normalizedToken);
+        state.status = session.status;
+        if (session.project.backend_port && !state.backendPort) {
+          state.backendPort = session.project.backend_port;
+        }
+
+        const snapshot = getLiveRoomSnapshot(normalizedToken);
+        socket.emit('scan:state', {
+          sessionId: session.id,
+          sessionToken: normalizedToken,
+          ...snapshot,
+        });
+        ack?.({ ok: true, state: snapshot });
+      } catch (err) {
+        console.error('[scanSocket dashboard:join]', err);
+        ack?.({ ok: false, error: 'INTERNAL_ERROR', message: 'Gagal bergabung ke room scan.' });
+      }
+    });
+
+    // === 2. DASHBOARD INTERACTIVE CONTROLS (Lanjut Fase 2 / Stop) ===
+    socket.on('dashboard:resume_post_auth', ({ sessionToken, skipPostAuth = false } = {}) => {
+      if (socket.data.role !== 'dashboard' || socket.data.sessionToken !== sessionToken) return;
+      const state = getOrCreateRoomState(sessionToken);
+      const logEntry = appendRoomLog(state, {
+        level: 'success',
+        message: skipPostAuth
+          ? 'Dashboard mengirim perintah: lewati Fase 2 (aplikasi tanpa login).'
+          : 'Dashboard mengirim perintah: lanjutkan pemeriksaan Fase 2 (Post-Auth).',
+      });
+      io.to(`scan:${sessionToken}`).emit('scan:log', logEntry);
+      io.to(`scan:${sessionToken}`).emit('agent:resume_post_auth', {
+        sessionToken,
+        skipPostAuth: Boolean(skipPostAuth),
+      });
+    });
+
+    socket.on('dashboard:stop_scan', async ({ sessionToken, savePartial = true } = {}) => {
+      if (socket.data.role !== 'dashboard' || socket.data.sessionToken !== sessionToken) return;
+      const state = getOrCreateRoomState(sessionToken);
+      const logEntry = appendRoomLog(state, {
+        level: 'warn',
+        message: savePartial
+          ? 'Pengguna menghentikan pemindaian dengan aman dan menyimpan hasil sementara.'
+          : 'Pengguna membatalkan sesi pemindaian.',
+      });
+      io.to(`scan:${sessionToken}`).emit('scan:log', logEntry);
+      io.to(`scan:${sessionToken}`).emit('agent:stop_scan', {
+        sessionToken,
+        savePartial: Boolean(savePartial),
+      });
+    });
+
+    // === 3. LOCAL AGENT HANDSHAKE (TTL 10 Menit + Single-Use Lock + Rate Limit) ===
+    socket.on('agent:join', async ({ sessionToken, agentVersion = '2.1.0', isReconnect = false } = {}, ack) => {
+      const clientIp = socket.handshake.address || 'unknown';
+
+      if (isIpHandshakeBlocked(clientIp)) {
+        const err = {
+          ok: false,
+          error: 'HANDSHAKE_RATE_LIMITED',
+          message: 'Terlalu banyak percobaan token salah. Coba lagi dalam 10 menit.',
+        };
+        ack?.(err);
+        socket.emit('agent:rejected', err);
+        return;
+      }
+
+      try {
+        const normalizedToken = String(sessionToken || '').trim();
+        const session = await prisma.scanSession.findUnique({
+          where: { session_token: normalizedToken },
+          include: {
+            project: {
+              select: {
+                id: true,
+                project_name: true,
+                target_url: true,
+                primary_port: true,
+                backend_port: true,
+              },
+            },
+          },
+        });
+
+        if (!session) {
+          recordInvalidHandshake(clientIp);
+          const err = { ok: false, error: 'INVALID_TOKEN', message: 'Token sesi tidak valid.' };
+          ack?.(err);
+          socket.emit('agent:rejected', err);
+          return;
+        }
+
+        const state = getOrCreateRoomState(normalizedToken);
+
+        // Cek apakah ini reconnect yang sah (dalam 2 menit setelah putus)
+        const canReconnect =
+          isReconnect &&
+          state.agentDisconnectedAt &&
+          Date.now() - state.agentDisconnectedAt <= AGENT_RECONNECT_WINDOW_MS &&
+          !['COMPLETED', 'CANCELLED', 'FAILED'].includes(session.status);
+
+        if (!canReconnect) {
+          if (session.status !== 'WAITING_AGENT') {
+            const err = {
+              ok: false,
+              error: 'SESSION_NOT_WAITING',
+              message: `Sesi sudah berstatus ${session.status} dan tidak bisa digunakan ulang.`,
+            };
+            ack?.(err);
+            socket.emit('agent:rejected', err);
+            return;
+          }
+
+          if (session.token_expires_at.getTime() < Date.now()) {
+            await prisma.scanSession.update({
+              where: { id: session.id },
+              data: {
+                status: 'CANCELLED',
+                error_message: 'Token sesi kedaluwarsa (melebihi 10 menit).',
+                completed_at: new Date(),
+              },
+            });
+            const err = {
+              ok: false,
+              error: 'TOKEN_EXPIRED',
+              message: 'Token sesi sudah kedaluwarsa (batas 10 menit). Buat sesi baru di dashboard.',
+            };
+            ack?.(err);
+            socket.emit('agent:rejected', err);
+            return;
+          }
+
+          // Kunci atomik sekali pakai (FR-CONN-03) agar tidak bisa dimasuki 2 agent sekaligus
+          const locked = await prisma.scanSession.updateMany({
+            where: {
+              id: session.id,
+              status: 'WAITING_AGENT',
+              agent_connected: false,
+            },
+            data: { agent_connected: true },
+          });
+
+          if (locked.count === 0) {
+            const err = {
+              ok: false,
+              error: 'TOKEN_ALREADY_USED',
+              message: 'Token sesi sudah digunakan oleh local agent lain.',
+            };
+            ack?.(err);
+            socket.emit('agent:rejected', err);
+            return;
+          }
+        }
+
+        const roomName = `scan:${normalizedToken}`;
+        await socket.join(roomName);
+        socket.data.role = 'agent';
+        socket.data.sessionToken = normalizedToken;
+        socket.data.sessionId = session.id;
+        socket.data.projectId = session.project.id;
+
+        state.agentSocketId = socket.id;
+        state.agentConnected = true;
+        state.agentVersion = String(agentVersion);
+        state.agentDisconnectedAt = null;
+
+        const joinLog = appendRoomLog(state, {
+          level: 'success',
+          message: canReconnect
+            ? `AGENT_RECONNECTED (v${agentVersion}) — melanjutkan pemindaian.`
+            : `ws:join room ${normalizedToken} ✓ — AGENT_READY (v${agentVersion})`,
+        });
+
+        const acceptPayload = {
+          ok: true,
+          sessionId: session.id,
+          sessionToken: normalizedToken,
+          projectId: session.project.id,
+          projectName: session.project.project_name,
+          targetUrl: session.project.target_url,
+          primaryPort: session.project.primary_port,
+          options: state.options,
+        };
+
+        ack?.(acceptPayload);
+        socket.emit('agent:accepted', acceptPayload);
+        io.to(roomName).emit('scan:log', joinLog);
+        io.to(roomName).emit('scan:agent_joined', {
+          sessionToken: normalizedToken,
+          agentVersion: state.agentVersion,
+          reconnected: Boolean(canReconnect),
+          state: getLiveRoomSnapshot(normalizedToken),
+        });
+      } catch (err) {
+        console.error('[scanSocket agent:join]', err);
+        ack?.({ ok: false, error: 'INTERNAL_ERROR', message: 'Gagal memproses handshake agent.' });
+      }
+    });
+
+    // === 4. LOCAL AGENT STATUS, PROGRESS & LOG STREAMING ===
+    socket.on('agent:status', async (payload = {}) => {
+      if (socket.data.role !== 'agent') return;
+      const sessionToken = socket.data.sessionToken;
+      const state = getOrCreateRoomState(sessionToken);
+
+      try {
+        if (payload.status && ALLOWED_AGENT_STATUSES.has(payload.status)) {
+          state.status = payload.status;
+          await prisma.scanSession.update({
+            where: { id: socket.data.sessionId },
+            data: {
+              status: payload.status,
+              ...(payload.errorMessage ? { error_message: String(payload.errorMessage) } : {}),
+              ...(payload.status === 'FAILED' ? { completed_at: new Date() } : {}),
+            },
+          });
+        }
+
+        if (payload.backendPort && Number.isInteger(Number(payload.backendPort))) {
+          const bPort = Number(payload.backendPort);
+          state.backendPort = bPort;
+          await prisma.project.update({
+            where: { id: socket.data.projectId },
+            data: { backend_port: bPort },
+          });
+        }
+
+        if (payload.progress && typeof payload.progress === 'object') {
+          state.progress = {
+            ...state.progress,
+            ...payload.progress,
+          };
+        }
+
+        if (payload.telemetry && typeof payload.telemetry === 'object') {
+          state.telemetry = {
+            ...state.telemetry,
+            ...payload.telemetry,
+          };
+        }
+
+        state.updatedAt = new Date().toISOString();
+
+        io.to(`scan:${sessionToken}`).emit('scan:status_update', {
+          sessionToken,
+          ...getLiveRoomSnapshot(sessionToken),
+        });
+      } catch (err) {
+        console.error('[scanSocket agent:status]', err);
+      }
+    });
+
+    socket.on('agent:log', (payload = {}) => {
+      if (socket.data.role !== 'agent') return;
+      const sessionToken = socket.data.sessionToken;
+      const state = getOrCreateRoomState(sessionToken);
+      const entry = appendRoomLog(state, {
+        level: payload.level || 'info',
+        message: payload.message || '',
+        owasp: payload.owasp || null,
+        badge: payload.badge || null,
+      });
+
+      io.to(`scan:${sessionToken}`).emit('scan:log', entry);
+      if (payload.badge) {
+        io.to(`scan:${sessionToken}`).emit('scan:counts_update', {
+          sessionToken,
+          counts: state.counts,
+        });
+      }
+    });
+
+    // === 5. DISCONNECT HANDLING (Trigger Figma 13 Reconnect Banner) ===
+    socket.on('disconnect', () => {
+      if (socket.data.role !== 'agent' || !socket.data.sessionToken) return;
+      const sessionToken = socket.data.sessionToken;
+      const state = roomStates.get(sessionToken);
+      if (!state || state.agentSocketId !== socket.id) return;
+
+      state.agentConnected = false;
+      state.agentSocketId = null;
+
+      if (!['COMPLETED', 'CANCELLED', 'FAILED'].includes(state.status)) {
+        state.agentDisconnectedAt = Date.now();
+        const logEntry = appendRoomLog(state, {
+          level: 'warn',
+          message: 'Koneksi local agent terputus sementara — menunggu sambung ulang (maks 2 menit).',
+        });
+        io.to(`scan:${sessionToken}`).emit('scan:log', logEntry);
+        io.to(`scan:${sessionToken}`).emit('scan:agent_disconnected', {
+          sessionToken,
+          disconnectedAt: new Date(state.agentDisconnectedAt).toISOString(),
+          reconnectWindowSeconds: 120,
+          status: state.status,
+        });
+      }
+    });
+  });
+}
