@@ -18,6 +18,7 @@ export function attachBackendPortSniffer(page, primaryTargetUrl, { onBackendDete
   const capturedScripts = new Map(); // url -> body text (truncated max 200KB)
   const capturedApiEndpoints = new Map(); // "METHOD url" -> metadata
   const capturedQueryUrls = new Set();
+  const capturedSetCookies = []; // { url, origin, pathname, header }
 
   let currentPhase = 'PRE_AUTH';
 
@@ -33,6 +34,19 @@ export function attachBackendPortSniffer(page, primaryTargetUrl, { onBackendDete
       const resourceType = req.resourceType();
       const headers = response.headers();
       const status = response.status();
+
+      // Tangkap raw Set-Cookie headers via headersArray() agar flag HttpOnly/SameSite/Secure terbaca utuh
+      const allHeaderPairs = await response.headersArray().catch(() => []);
+      for (const pair of allHeaderPairs) {
+        if (pair.name.toLowerCase() === 'set-cookie' && pair.value) {
+          capturedSetCookies.push({
+            url,
+            origin,
+            pathname: parsed.pathname,
+            header: pair.value,
+          });
+        }
+      }
 
       if (parsed.search && parsed.search.length > 1) {
         capturedQueryUrls.add(url);
@@ -127,6 +141,9 @@ export function attachBackendPortSniffer(page, primaryTargetUrl, { onBackendDete
     },
     getCapturedQueryUrls() {
       return Array.from(capturedQueryUrls);
+    },
+    getCapturedSetCookies() {
+      return capturedSetCookies;
     },
   };
 }
