@@ -8,9 +8,9 @@ Panduan pengerjaan bertahap (**1 halaman atau 1 modul fitur per sesi**) untuk me
 
 | Metrik | Status |
 | :--- | :--- |
-| **Total Progres** | **23 / 29 Sesi Selesai (79%)** |
-| **Terakhir Selesai** | **Fase E (Sesi 19–23)** — 5 Modul Aturan OWASP Top 10 (`A01, A02, A03, A05, A07`) + `agent:submit_findings` (terverifikasi Precision 100% / Recall 100% / F1 100%, Before 0/100 F -> After 100/100 A dalam ~21–23 dtk) |
-| **Target Berikutnya** | **Fase F — Sesi 24–27** — Backend `scoreCalculator.js` & Single-Batch Gemini AI (`geminiRemediation.js`), Frontend Audit Report (`05`), `AiPromptModal` (`18`), State Akhir (`16`), Riwayat (`17`), Before vs After (`06`), OWASP Reference & Pengaturan |
+| **Total Progres** | **27 / 29 Sesi Selesai (93%)** |
+| **Terakhir Selesai** | **Fase F (Sesi 24–27)** — Backend `scoreCalculator.js` (CRITICAL −25, HIGH −15, MEDIUM −7) & Single-Batch Google Gemini (`geminiRemediation.js`) + Compare/Settings API, Frontend Audit Report (`05`), `AiPromptModal` (`18`), State Akhir/Fallback (`16`), Riwayat Proyek (`17`), Before vs After (`06`), Referensi OWASP & Pengaturan |
+| **Target Berikutnya** | **Fase G — Sesi 28–29** — Panel Admin (`Figma 19`), Uji Akurasi Precision/Recall/F1 + Ekspor CSV Lampiran Bab 4 TA, & Finalisasi `README.md` Siap Sidang |
 
 | Fase | Progres | Status |
 | :--- | :---: | :--- |
@@ -19,7 +19,7 @@ Panduan pengerjaan bertahap (**1 halaman atau 1 modul fitur per sesi**) untuk me
 | **Fase C — Dashboard, Manajemen Proyek & WebSocket Room** | 6 / 6 | ✅ SELESAI |
 | **Fase D — Target Uji Terkontrol & Core Local DAST Agent** | 4 / 4 | ✅ SELESAI |
 | **Fase E — 5 Modul Aturan OWASP Top 10 di `vibesec-agent`** | 5 / 5 | ✅ SELESAI |
-| **Fase F — Scoring, Gemini AI Remediation, Laporan & Before-After** | 0 / 4 | ⏳ BELUM |
+| **Fase F — Scoring, Gemini AI Remediation, Laporan & Before-After** | 4 / 4 | ✅ SELESAI |
 | **Fase G — Panel Admin, Uji Akurasi TA & Siap Sidang** | 0 / 2 | ⏳ BELUM |
 
 **Keterangan Label:** `✅ SELESAI` = sudah dikerjakan & di-push ke GitHub · `🔄 SEDANG DIKERJAKAN` = sedang berlangsung · `⏳ BELUM` = belum dikerjakan.
@@ -60,10 +60,10 @@ Panduan pengerjaan bertahap (**1 halaman atau 1 modul fitur per sesi**) untuk me
 - [x] `✅ SELESAI` **Sesi 23:** Modul **OWASP A07 (`a07AuthAndCookieAudit.js`)** — Audit flag Cookie (`HttpOnly`, `SameSite`, `Secure` lokal=`INFO`), Auth Form Hygiene, & Controlled Login Rate-Limit Check.
 
 ## Fase F — Scoring, Gemini AI Remediation, Laporan & Before-After
-- [ ] `⏳ BELUM` **Sesi 24:** Backend `scoreCalculator.js` (deduplikasi penalti) + `geminiRemediation.js` (Single-Batch `@google/genai`, multi-model free-tier fallback chain, `remediation_caches`, & fallback kamus lokal).
-- [ ] `⏳ BELUM` **Sesi 25:** Frontend **Audit Report (`Figma 05`)**, **`AiPromptModal` + toast disalin (`Figma 18`)**, & **State Akhir Scan / Crash / Fallback + Tulis Ulang Gemini (`Figma 16`)**.
-- [ ] `⏳ BELUM` **Sesi 26:** Frontend halaman **Riwayat Proyek (`Figma 17`)** & **Before vs After Comparison Sidang TA (`Figma 06`)**.
-- [ ] `⏳ BELUM` **Sesi 27:** Frontend halaman **Referensi OWASP Top 10** & **Pengaturan Akun / Keamanan Sesi**.
+- [x] `✅ SELESAI` **Sesi 24:** Backend `scoreCalculator.js` (deduplikasi penalti) + `geminiRemediation.js` (Single-Batch `@google/genai`, multi-model free-tier fallback chain, `remediation_caches`, & fallback kamus lokal).
+- [x] `✅ SELESAI` **Sesi 25:** Frontend **Audit Report (`Figma 05`)**, **`AiPromptModal` + toast disalin (`Figma 18`)**, & **State Akhir Scan / Crash / Fallback + Tulis Ulang Gemini (`Figma 16`)**.
+- [x] `✅ SELESAI` **Sesi 26:** Frontend halaman **Riwayat Proyek (`Figma 17`)** & **Before vs After Comparison Sidang TA (`Figma 06`)**.
+- [x] `✅ SELESAI` **Sesi 27:** Frontend halaman **Referensi OWASP Top 10** & **Pengaturan Akun / Keamanan Sesi**.
 
 ## Fase G — Panel Admin, Uji Akurasi TA & Siap Sidang
 - [ ] `⏳ BELUM` **Sesi 28:** Backend & Frontend **Panel Admin (`Figma 19`)** — monitoring pengguna/kuota/cache-hit Gemini, kalkulasi **Precision / Recall / F1-Score**, dan **Ekspor CSV** lampiran Bab 4 TA.
