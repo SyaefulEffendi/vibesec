@@ -1,6 +1,6 @@
 import { GoogleGenAI } from '@google/genai';
 
-const DEFAULT_FREE_MODELS = ['gemini-2.5-flash-lite', 'gemini-2.5-flash'];
+const DEFAULT_FREE_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.5-flash'];
 
 export function getGeminiModelChain() {
   const raw = process.env.GEMINI_MODELS || '';
