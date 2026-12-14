@@ -8,7 +8,11 @@ import {
   getUserQuotaStatus,
 } from '../middlewares/quotaMiddleware.js';
 import { sendError, sendSuccess } from '../utils/apiResponse.js';
-import { buildRegisterOtpEmail } from '../utils/emailTemplates.js';
+import {
+  buildPasswordChangedEmail,
+  buildRegisterOtpEmail,
+  buildResetOtpEmail,
+} from '../utils/emailTemplates.js';
 import {
   generateOtpCode,
   generateVerifiedToken,
@@ -556,6 +560,427 @@ export async function getMe(req, res, next) {
         user: formatSafeUser(req.user),
         quota,
         activeScanSession,
+      },
+    });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+/**
+ * POST /api/auth/forgot-password (FR-AUTH-04, Figma 20 — Lupa password)
+ * Langkah 1 reset password: kirim kode OTP 6 digit (tanpa link) jika email terdaftar.
+ * Respons selalu netral agar email terdaftar tidak bisa ditebak (anti-enumeration).
+ */
+export async function requestResetOtp(req, res, next) {
+  try {
+    const rawEmail = req.body?.email ?? '';
+    const email = String(rawEmail).trim().toLowerCase();
+
+    if (!EMAIL_REGEX.test(email) || email.length > 150) {
+      return sendError(res, {
+        status: 400,
+        message: 'Format alamat email tidak valid.',
+        error: 'VALIDATION_ERROR',
+      });
+    }
+
+    const rateCheck = await checkEmailOtpRateLimit(email, 'RESET_PASSWORD');
+    if (!rateCheck.allowed) {
+      return sendError(res, {
+        status: rateCheck.status,
+        message: rateCheck.message,
+        error: rateCheck.error,
+        data: { retryAfterSeconds: rateCheck.retryAfterSeconds },
+      });
+    }
+
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + OTP_TTL_MS);
+
+    const user = await prisma.user.findUnique({
+      where: { email },
+      select: { id: true, email: true, is_verified: true },
+    });
+
+    if (user && user.is_verified) {
+      const otpCode = generateOtpCode();
+      const otpHash = hashOtpCode(otpCode, email, 'RESET_PASSWORD');
+
+      await prisma.otpVerification.updateMany({
+        where: {
+          email,
+          purpose: 'RESET_PASSWORD',
+          is_used: false,
+        },
+        data: { is_used: true },
+      });
+
+      const createdOtp = await prisma.otpVerification.create({
+        data: {
+          email,
+          purpose: 'RESET_PASSWORD',
+          otp_hash: otpHash,
+          is_used: false,
+          attempt_count: 0,
+          expires_at: expiresAt,
+        },
+        select: { id: true },
+      });
+
+      const deviceLabel = parseDeviceLabel(req.headers['user-agent']);
+      const mailPayload = buildResetOtpEmail({
+        email,
+        otpCode,
+        requestedAt: now,
+        expiresAt,
+        deviceLabel,
+      });
+
+      try {
+        await sendMailSafe({
+          to: email,
+          subject: mailPayload.subject,
+          text: mailPayload.text,
+          html: mailPayload.html,
+        });
+      } catch (mailErr) {
+        await prisma.otpVerification.delete({ where: { id: createdOtp.id } }).catch(() => {});
+        throw mailErr;
+      }
+    }
+
+    // Respons identik baik email terdaftar maupun tidak (Figma 20: Akun tidak bisa ditebak)
+    return sendSuccess(res, {
+      status: 200,
+      message: `Kalau ${email} terdaftar, kode reset 6 digit sudah dikirim ke sana. Berlaku ${OTP_TTL_MINUTES} menit.`,
+      data: {
+        email,
+        expiresInSeconds: OTP_TTL_MINUTES * 60,
+        cooldownSeconds: OTP_COOLDOWN_SECONDS,
+        expiresAt: expiresAt.toISOString(),
+      },
+    });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+/**
+ * POST /api/auth/forgot-password/verify-otp (FR-AUTH-04, Figma 21 — Verifikasi kode reset)
+ * Langkah 2 reset password: verifikasi kode OTP 6 digit (purpose = RESET_PASSWORD)
+ * dan terbitkan verifiedToken sekali pakai untuk Langkah 3.
+ */
+export async function verifyResetOtp(req, res, next) {
+  try {
+    const rawEmail = req.body?.email ?? '';
+    const rawOtpCode = req.body?.otpCode ?? req.body?.otp_code ?? req.body?.code ?? '';
+
+    const email = String(rawEmail).trim().toLowerCase();
+    const otpCode = String(rawOtpCode).trim();
+
+    if (!EMAIL_REGEX.test(email)) {
+      return sendError(res, {
+        status: 400,
+        message: 'Format alamat email tidak valid.',
+        error: 'VALIDATION_ERROR',
+      });
+    }
+
+    if (!OTP_CODE_REGEX.test(otpCode)) {
+      return sendError(res, {
+        status: 400,
+        message: 'Kode reset harus terdiri dari tepat 6 digit angka.',
+        error: 'VALIDATION_ERROR',
+      });
+    }
+
+    const otpRow = await prisma.otpVerification.findFirst({
+      where: {
+        email,
+        purpose: 'RESET_PASSWORD',
+        verified_token: null,
+      },
+      orderBy: { created_at: 'desc' },
+    });
+
+    if (!otpRow) {
+      return sendError(res, {
+        status: 400,
+        message: 'Kode tidak cocok atau sudah tidak berlaku. Periksa lagi email terbaru atau minta kode baru.',
+        error: 'OTP_INVALID',
+      });
+    }
+
+    if (otpRow.attempt_count >= OTP_MAX_ATTEMPTS) {
+      return sendError(res, {
+        status: 429,
+        message:
+          'Kode ini dibatalkan. Kamu salah memasukkan kode 5 kali. Minta kode baru untuk mencoba lagi.',
+        error: 'OTP_MAX_ATTEMPTS',
+        data: {
+          attemptCount: otpRow.attempt_count,
+          maxAttempts: OTP_MAX_ATTEMPTS,
+          remainingAttempts: 0,
+        },
+      });
+    }
+
+    if (otpRow.is_used) {
+      return sendError(res, {
+        status: 400,
+        message: 'Kode reset ini sudah tidak berlaku. Silakan minta kode baru.',
+        error: 'OTP_ALREADY_USED',
+      });
+    }
+
+    if (otpRow.expires_at.getTime() < Date.now()) {
+      await prisma.otpVerification.update({
+        where: { id: otpRow.id },
+        data: { is_used: true },
+      });
+      return sendError(res, {
+        status: 400,
+        message:
+          'Kode sudah lewat 5 menit. Minta kode baru. Kode lama otomatis tidak bisa dipakai lagi.',
+        error: 'OTP_EXPIRED',
+      });
+    }
+
+    const isMatch = verifyOtpHash(otpCode, email, 'RESET_PASSWORD', otpRow.otp_hash);
+    if (!isMatch) {
+      const nextAttempts = otpRow.attempt_count + 1;
+      const lockedOut = nextAttempts >= OTP_MAX_ATTEMPTS;
+
+      await prisma.otpVerification.update({
+        where: { id: otpRow.id },
+        data: {
+          attempt_count: nextAttempts,
+          ...(lockedOut ? { is_used: true } : {}),
+        },
+      });
+
+      const remainingAttempts = Math.max(0, OTP_MAX_ATTEMPTS - nextAttempts);
+
+      if (lockedOut) {
+        return sendError(res, {
+          status: 429,
+          message:
+            'Kode ini dibatalkan. Kamu salah memasukkan kode 5 kali. Minta kode baru untuk mencoba lagi.',
+          error: 'OTP_MAX_ATTEMPTS',
+          data: {
+            attemptCount: nextAttempts,
+            maxAttempts: OTP_MAX_ATTEMPTS,
+            remainingAttempts: 0,
+          },
+        });
+      }
+
+      return sendError(res, {
+        status: 400,
+        message: `Kode tidak cocok. Periksa lagi email terbaru. Sisa ${remainingAttempts} percobaan sebelum kode dibatalkan.`,
+        error: 'OTP_INVALID',
+        data: {
+          attemptCount: nextAttempts,
+          maxAttempts: OTP_MAX_ATTEMPTS,
+          remainingAttempts,
+        },
+      });
+    }
+
+    const verifiedToken = generateVerifiedToken();
+    const verifiedExpiresAt = new Date(Date.now() + VERIFIED_TOKEN_TTL_MS);
+
+    await prisma.otpVerification.update({
+      where: { id: otpRow.id },
+      data: {
+        is_used: true,
+        verified_token: verifiedToken,
+        expires_at: verifiedExpiresAt,
+      },
+    });
+
+    return sendSuccess(res, {
+      status: 200,
+      message: 'Kode reset terverifikasi. Silakan buat password baru.',
+      data: {
+        email,
+        verifiedToken,
+        verifiedExpiresAt: verifiedExpiresAt.toISOString(),
+      },
+    });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+/**
+ * POST /api/auth/forgot-password/reset (FR-AUTH-04, Figma 22 & 22b — Password baru)
+ * Langkah 3 reset password: tolak jika sama dengan password lama, hash ulang bcrypt,
+ * cabut sesi perangkat lain (increment token_version), terbitkan JWT baru, dan kirim
+ * email pemberitahuan keamanan tanpa tautan login.
+ */
+export async function resetPassword(req, res, next) {
+  try {
+    const rawEmail = req.body?.email ?? '';
+    const rawToken = req.body?.verifiedToken ?? req.body?.verified_token ?? '';
+    const newPassword = req.body?.newPassword ?? req.body?.new_password ?? req.body?.password;
+    const confirmPassword = req.body?.confirmPassword ?? req.body?.confirm_password;
+    const revokeOtherSessions =
+      (req.body?.revokeOtherSessions ?? req.body?.revoke_other_sessions) !== false;
+
+    const email = String(rawEmail).trim().toLowerCase();
+    const verifiedToken = String(rawToken).trim();
+
+    if (!EMAIL_REGEX.test(email) || !/^[0-9a-f]{64}$/.test(verifiedToken)) {
+      return sendError(res, {
+        status: 400,
+        message: 'Token reset password tidak valid. Silakan ulangi verifikasi kode reset.',
+        error: 'VERIFIED_TOKEN_INVALID',
+      });
+    }
+
+    const strength = validatePasswordStrength(newPassword);
+    if (!strength.valid) {
+      return sendError(res, {
+        status: 400,
+        message: strength.message,
+        error: 'WEAK_PASSWORD',
+        data: { checks: strength.checks, strength: strength.strength },
+      });
+    }
+
+    if (confirmPassword !== undefined && newPassword !== confirmPassword) {
+      return sendError(res, {
+        status: 400,
+        message: 'Konfirmasi password baru tidak cocok.',
+        error: 'PASSWORD_MISMATCH',
+      });
+    }
+
+    const otpRow = await prisma.otpVerification.findFirst({
+      where: {
+        email,
+        purpose: 'RESET_PASSWORD',
+        verified_token: verifiedToken,
+      },
+    });
+
+    if (!otpRow || otpRow.expires_at.getTime() < Date.now()) {
+      return sendError(res, {
+        status: 400,
+        message: 'Sesi reset password tidak ditemukan atau sudah kedaluwarsa. Silakan minta kode baru.',
+        error: 'VERIFIED_TOKEN_EXPIRED',
+      });
+    }
+
+    const user = await prisma.user.findUnique({
+      where: { email },
+      select: {
+        id: true,
+        full_name: true,
+        email: true,
+        password_hash: true,
+        role: true,
+        is_verified: true,
+        token_version: true,
+        daily_scan_count: true,
+        last_scan_date: true,
+        created_at: true,
+      },
+    });
+
+    if (!user || !user.is_verified) {
+      return sendError(res, {
+        status: 400,
+        message: 'Akun tidak valid untuk reset password.',
+        error: 'USER_NOT_FOUND',
+      });
+    }
+
+    // Aturan Figma 22: password baru wajib berbeda dari password lama
+    const sameAsOld = await bcrypt.compare(newPassword, user.password_hash);
+    if (sameAsOld) {
+      return sendError(res, {
+        status: 400,
+        message: 'Password baru harus berbeda dari password lama.',
+        error: 'SAME_AS_OLD_PASSWORD',
+      });
+    }
+
+    const newPasswordHash = await bcrypt.hash(newPassword, BCRYPT_SALT_ROUNDS);
+    const changedAt = new Date();
+
+    const updatedUser = await prisma.$transaction(async (tx) => {
+      const consumed = await tx.otpVerification.updateMany({
+        where: { id: otpRow.id, verified_token: verifiedToken },
+        data: { verified_token: null },
+      });
+
+      if (consumed.count === 0) {
+        const replayErr = new Error('Token reset sudah digunakan.');
+        replayErr.status = 400;
+        replayErr.publicMessage = 'Token reset sudah pernah digunakan.';
+        throw replayErr;
+      }
+
+      return tx.user.update({
+        where: { id: user.id },
+        data: {
+          password_hash: newPasswordHash,
+          ...(revokeOtherSessions ? { token_version: { increment: 1 } } : {}),
+        },
+        select: {
+          id: true,
+          full_name: true,
+          email: true,
+          role: true,
+          is_verified: true,
+          token_version: true,
+          daily_scan_count: true,
+          last_scan_date: true,
+          created_at: true,
+        },
+      });
+    });
+
+    const deviceLabel = parseDeviceLabel(req.headers['user-agent']);
+    const notifyMail = buildPasswordChangedEmail({
+      email: updatedUser.email,
+      changedAt,
+      deviceLabel,
+      revokedOtherSessions: revokeOtherSessions,
+    });
+
+    // Pengiriman email pemberitahuan bersifat non-blocking terhadap keberhasilan penyimpanan password
+    try {
+      await sendMailSafe({
+        to: updatedUser.email,
+        subject: notifyMail.subject,
+        text: notifyMail.text,
+        html: notifyMail.html,
+      });
+    } catch (mailErr) {
+      console.error('[VibeSec Reset] Gagal mengirim email pemberitahuan perubahan password:', mailErr.message);
+    }
+
+    const expiresIn = '7d';
+    const token = signAuthToken(updatedUser, { expiresIn });
+    const quota = getUserQuotaStatus(updatedUser);
+
+    return sendSuccess(res, {
+      status: 200,
+      message: revokeOtherSessions
+        ? 'Password berhasil diganti dan sesi di perangkat lain telah dicabut.'
+        : 'Password berhasil diganti.',
+      data: {
+        token,
+        expiresIn,
+        user: formatSafeUser(updatedUser),
+        quota,
+        revokedOtherSessions: revokeOtherSessions,
+        changedAt: changedAt.toISOString(),
+        deviceLabel,
       },
     });
   } catch (err) {
