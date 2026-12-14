@@ -1,7 +1,8 @@
 import jwt from 'jsonwebtoken';
 import { prisma } from '../config/prisma.js';
 import { incrementUserDailyScanCount } from '../middlewares/quotaMiddleware.js';
-import { getFallbackRemediation } from '../utils/owaspFallbackDictionary.js';
+import { enrichFindingsWithRemediation } from '../services/geminiRemediation.js';
+import { calculateSecurityScore } from '../services/scoreCalculator.js';
 
 const MAX_LOG_ENTRIES = 200;
 const AGENT_RECONNECT_WINDOW_MS = 2 * 60 * 1000; // 2 menit sesuai Figma 13
@@ -25,25 +26,6 @@ const ALLOWED_OWASP_CATEGORIES = new Set([
 ]);
 const ALLOWED_STATUS_BADGES = new Set(['PERINGATAN', 'INFO', 'LULUS']);
 const ALLOWED_SEVERITIES = new Set(['CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'NONE']);
-const SEVERITY_PENALTY = { CRITICAL: 20, HIGH: 15, MEDIUM: 10, LOW: 0, NONE: 0 };
-
-function computePreliminaryScore(findings) {
-  // Deduplikasi penalti per (rule_code, target_origin) sesuai PRD v2.1.0 Section 4.5
-  const penalizedKeys = new Set();
-  let totalPenalty = 0;
-
-  for (const f of findings) {
-    if (f.status_badge !== 'PERINGATAN') continue;
-    const key = `${f.rule_code}::${f.target_origin || 'default'}`;
-    if (penalizedKeys.has(key)) continue;
-    penalizedKeys.add(key);
-    totalPenalty += SEVERITY_PENALTY[f.severity] ?? 0;
-  }
-
-  const score = Math.max(0, Math.min(100, 100 - totalPenalty));
-  const grade = score >= 90 ? 'A' : score >= 75 ? 'B' : score >= 60 ? 'C' : score >= 40 ? 'D' : 'F';
-  return { score, grade };
-}
 
 const roomStates = new Map();
 const invalidHandshakeTracker = new Map();
@@ -527,8 +509,7 @@ export function initScanSocket(io) {
       }
     });
 
-    // === 4B. LOCAL AGENT SUBMIT FINDINGS (Persist ke MySQL + Score + Cache/Fallback Remediation) ===
-    // [FASE F HOOK] — Pada Sesi 24 akan dihubungkan ke scoreCalculator.js & geminiRemediation.js (Single-Batch Gemini AI)
+    // === 4B. LOCAL AGENT SUBMIT FINDINGS (Score Calculator + Single-Batch Gemini + Cache/Fallback) ===
     socket.on('agent:submit_findings', async (payload = {}, ack) => {
       if (socket.data.role !== 'agent' || !socket.data.sessionId) {
         ack?.({ ok: false, error: 'UNAUTHORIZED', message: 'Koneksi bukan local agent sah.' });
@@ -543,7 +524,15 @@ export function initScanSocket(io) {
         const session = await prisma.scanSession.findUnique({
           where: { id: sessionId },
           include: {
-            project: { select: { id: true, user_id: true, target_url: true } },
+            project: {
+              select: {
+                id: true,
+                user_id: true,
+                project_name: true,
+                target_url: true,
+                backend_port: true,
+              },
+            },
           },
         });
 
@@ -576,32 +565,8 @@ export function initScanSocket(io) {
               ALLOWED_STATUS_BADGES.has(f.status_badge) &&
               ALLOWED_SEVERITIES.has(f.severity)
           )
-          .slice(0, 100);
-
-        // Ambil cache remediasi sekali kueri (menghindari N+1 query)
-        const cacheKeys = Array.from(
-          new Set(sanitizedFindings.map((f) => `${f.rule_code}:${f.status_badge}`))
-        );
-        const cacheRows = cacheKeys.length
-          ? await prisma.remediationCache.findMany({
-              where: { cache_key: { in: cacheKeys } },
-            })
-          : [];
-        const cacheMap = new Map(cacheRows.map((c) => [c.cache_key, c]));
-
-        let cacheHitCount = 0;
-        let fallbackCount = 0;
-
-        const rowsToInsert = sanitizedFindings.map((f) => {
-          const cacheKey = `${f.rule_code}:${f.status_badge}`;
-          const cached = cacheMap.get(cacheKey);
-          const fallback = getFallbackRemediation(f.rule_code, f.status_badge);
-          const useCache = Boolean(cached);
-          if (useCache) cacheHitCount += 1;
-          else fallbackCount += 1;
-
-          return {
-            scan_session_id: sessionId,
+          .slice(0, 100)
+          .map((f) => ({
             rule_code: String(f.rule_code).slice(0, 50),
             owasp_category: f.owasp_category,
             status_badge: f.status_badge,
@@ -612,17 +577,67 @@ export function initScanSocket(io) {
             target_url: f.target_url ? String(f.target_url).slice(0, 255) : null,
             element_selector: f.element_selector ? String(f.element_selector).slice(0, 300) : null,
             evidence_payload: f.evidence_payload ? String(f.evidence_payload).slice(0, 2000) : null,
-            plain_explanation: cached?.plain_explanation || fallback.plain_explanation,
-            recommendation: cached?.recommendation || fallback.recommendation,
-            ai_fix_prompt: cached ? cached.ai_fix_prompt : fallback.ai_fix_prompt,
-            llm_source: useCache ? 'CACHE' : 'FALLBACK',
-          };
+          }));
+
+        // 1. Hitung skor deterministik & pancarkan progres GENERATING_REPORT (Figma 16)
+        const scoreResult = calculateSecurityScore(sanitizedFindings);
+        state.status = 'GENERATING_REPORT';
+        state.progress = {
+          ...state.progress,
+          postAuth: { ...state.progress.postAuth, status: 'done', percent: 100 },
+          remediation: {
+            status: 'active',
+            detail: `Skor dihitung: ${scoreResult.score}, grade ${scoreResult.grade} (${scoreResult.formulaText})`,
+          },
+        };
+        io.to(`scan:${sessionToken}`).emit('scan:status_update', {
+          sessionToken,
+          ...getLiveRoomSnapshot(sessionToken),
         });
 
-        const warningCount = rowsToInsert.filter((r) => r.status_badge === 'PERINGATAN').length;
-        const infoCount = rowsToInsert.filter((r) => r.status_badge === 'INFO').length;
-        const passCount = rowsToInsert.filter((r) => r.status_badge === 'LULUS').length;
-        const { score, grade } = computePreliminaryScore(rowsToInsert);
+        // 2. Remediasi hemat kuota: Cache -> Single-Batch Google Gemini -> Fallback kamus lokal
+        const { enriched, stats: llmStats } = await enrichFindingsWithRemediation(
+          sanitizedFindings,
+          {
+            projectContext: {
+              projectName: session.project.project_name,
+              targetUrl: session.project.target_url,
+              backendPort: session.project.backend_port,
+            },
+            onStage: ({ message }) => {
+              state.progress = {
+                ...state.progress,
+                remediation: { status: 'active', detail: message },
+              };
+              const stageLog = appendRoomLog(state, { level: 'info', message });
+              io.to(`scan:${sessionToken}`).emit('scan:log', stageLog);
+              io.to(`scan:${sessionToken}`).emit('scan:status_update', {
+                sessionToken,
+                ...getLiveRoomSnapshot(sessionToken),
+              });
+            },
+          }
+        );
+
+        const rowsToInsert = enriched.map((f) => ({
+          scan_session_id: sessionId,
+          rule_code: f.rule_code,
+          owasp_category: f.owasp_category,
+          status_badge: f.status_badge,
+          severity: f.severity,
+          check_title: f.check_title,
+          technical_detail: f.technical_detail,
+          target_origin: f.target_origin,
+          target_url: f.target_url,
+          element_selector: f.element_selector,
+          evidence_payload: f.evidence_payload,
+          plain_explanation: f.plain_explanation,
+          recommendation: f.recommendation,
+          ai_fix_prompt: f.ai_fix_prompt,
+          llm_source: f.llm_source,
+        }));
+
+        const { warning: warningCount, info: infoCount, pass: passCount } = scoreResult.counts;
         const durationSeconds = Math.max(
           1,
           Number(payload.durationSeconds) ||
@@ -638,16 +653,17 @@ export function initScanSocket(io) {
             where: { id: sessionId },
             data: {
               status: 'COMPLETED',
-              security_score: score,
-              security_grade: grade,
+              security_score: scoreResult.score,
+              security_grade: scoreResult.grade,
               warning_count: warningCount,
               info_count: infoCount,
               pass_count: passCount,
               duration_seconds: durationSeconds,
-              llm_source: cacheHitCount > 0 ? 'CACHE' : 'FALLBACK',
-              llm_model_used: 'cache-fallback',
-              cache_hit_count: cacheHitCount,
-              fallback_count: fallbackCount,
+              llm_source: llmStats.llmSource,
+              llm_model_used: llmStats.llmModelUsed,
+              cache_hit_count: llmStats.cacheHitCount,
+              gemini_call_count: llmStats.geminiCallCount,
+              fallback_count: llmStats.fallbackCount,
               completed_at: new Date(),
             },
           });
@@ -661,11 +677,14 @@ export function initScanSocket(io) {
         state.progress = {
           ...state.progress,
           postAuth: { ...state.progress.postAuth, status: 'done', percent: 100 },
-          remediation: { status: 'done', detail: `Skor ${score} (Grade ${grade}) siap` },
+          remediation: {
+            status: 'done',
+            detail: `Skor ${scoreResult.score} (Grade ${scoreResult.grade}) · ${llmStats.llmModelUsed}`,
+          },
         };
         const doneLog = appendRoomLog(state, {
           level: 'success',
-          message: `Audit selesai! Skor ${score} (${grade}) — Peringatan ${warningCount}, Info ${infoCount}, Lulus ${passCount} (${durationSeconds} dtk).`,
+          message: `Audit selesai! Skor ${scoreResult.score} (${scoreResult.grade}) — Peringatan ${warningCount}, Info ${infoCount}, Lulus ${passCount} (${durationSeconds} dtk, sumber: ${llmStats.llmSource}).`,
         });
 
         const clientOrigin = (process.env.CLIENT_ORIGIN || 'http://localhost:5173').split(',')[0].trim();
@@ -676,10 +695,12 @@ export function initScanSocket(io) {
           sessionId,
           sessionToken,
           status: 'COMPLETED',
-          score,
-          grade,
+          score: scoreResult.score,
+          grade: scoreResult.grade,
           counts: state.counts,
           durationSeconds,
+          llmSource: llmStats.llmSource,
+          llmModelUsed: llmStats.llmModelUsed,
           reportUrl,
           state: getLiveRoomSnapshot(sessionToken),
         });
@@ -687,10 +708,12 @@ export function initScanSocket(io) {
         ack?.({
           ok: true,
           sessionId,
-          score,
-          grade,
+          score: scoreResult.score,
+          grade: scoreResult.grade,
           counts: state.counts,
           durationSeconds,
+          llmSource: llmStats.llmSource,
+          llmModelUsed: llmStats.llmModelUsed,
           reportUrl,
         });
       } catch (err) {

@@ -1,6 +1,9 @@
 import crypto from 'node:crypto';
 import net from 'node:net';
+import { isGeminiConfigured } from '../config/gemini.js';
 import { prisma } from '../config/prisma.js';
+import { enrichFindingsWithRemediation } from '../services/geminiRemediation.js';
+import { calculateSecurityScore } from '../services/scoreCalculator.js';
 import { sendError, sendSuccess } from '../utils/apiResponse.js';
 import { validateLocalhostUrl } from '../utils/localhostValidator.js';
 import {
@@ -293,6 +296,7 @@ export async function getScanSession(req, res, next) {
     }
 
     const live = getLiveRoomSnapshot(session.session_token);
+    const scoreBreakdown = calculateSecurityScore(session.findings);
 
     return sendSuccess(res, {
       message: 'Detail sesi pemindaian berhasil diambil.',
@@ -313,6 +317,10 @@ export async function getScanSession(req, res, next) {
           durationSeconds: session.duration_seconds,
           llmModelUsed: session.llm_model_used,
           llmSource: session.llm_source,
+          cacheHitCount: session.cache_hit_count,
+          geminiCallCount: session.gemini_call_count,
+          fallbackCount: session.fallback_count,
+          aiPromptCopied: session.ai_prompt_copied,
           errorMessage: session.error_message,
           startedAt: session.started_at,
           completedAt: session.completed_at,
@@ -325,6 +333,8 @@ export async function getScanSession(req, res, next) {
           backendPort: session.project.backend_port,
         },
         findings: session.findings,
+        scoreBreakdown,
+        geminiConfigured: isGeminiConfigured(),
         live,
         npxCommand: `npx vibesec-agent --token ${session.session_token}`,
         localCommand: `npm run agent -- --token ${session.session_token}`,
@@ -390,6 +400,164 @@ export async function cancelScanSession(req, res, next) {
         id: updated.id,
         status: updated.status,
       },
+    });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+/**
+ * POST /api/scans/:id/retry-gemini (Figma 16 — Tulis ulang dengan Gemini)
+ * Menjalankan ulang 1 panggilan Single-Batch Gemini untuk laporan yang sebelumnya jatuh ke fallback lokal.
+ */
+export async function retryGeminiRemediation(req, res, next) {
+  try {
+    if (!isGeminiConfigured()) {
+      return sendError(res, {
+        status: 503,
+        message: 'GEMINI_API_KEY belum dikonfigurasi di server. Isi kunci API Gemini gratis di vibesec-server/.env terlebih dahulu.',
+        error: 'GEMINI_NOT_CONFIGURED',
+      });
+    }
+
+    const { id } = req.params;
+    const session = await prisma.scanSession.findUnique({
+      where: { id },
+      include: {
+        project: {
+          select: {
+            user_id: true,
+            project_name: true,
+            target_url: true,
+            backend_port: true,
+          },
+        },
+        findings: true,
+      },
+    });
+
+    if (!session) {
+      return sendError(res, {
+        status: 404,
+        message: 'Sesi pemindaian tidak ditemukan.',
+        error: 'SCAN_NOT_FOUND',
+      });
+    }
+
+    if (session.project.user_id !== req.user.id && req.user.role !== 'ADMIN') {
+      return sendError(res, {
+        status: 403,
+        message: 'Kamu tidak memiliki izin memperbarui laporan ini.',
+        error: 'FORBIDDEN',
+      });
+    }
+
+    if (session.findings.length === 0) {
+      return sendError(res, {
+        status: 400,
+        message: 'Tidak ada temuan pada sesi ini untuk ditulis ulang oleh Gemini.',
+        error: 'NO_FINDINGS',
+      });
+    }
+
+    const { enriched, stats } = await enrichFindingsWithRemediation(session.findings, {
+      projectContext: {
+        projectName: session.project.project_name,
+        targetUrl: session.project.target_url,
+        backendPort: session.project.backend_port,
+      },
+      forceGemini: true,
+    });
+
+    if (stats.llmSource !== 'GEMINI') {
+      return sendError(res, {
+        status: 503,
+        message: `Gemini sedang tidak tersedia (${stats.fallbackReason || 'rate limit 429'}). Laporan tetap memakai template lokal yang akurat.`,
+        error: 'GEMINI_UNAVAILABLE',
+      });
+    }
+
+    await prisma.$transaction(async (tx) => {
+      for (let i = 0; i < session.findings.length; i += 1) {
+        const orig = session.findings[i];
+        const nextItem = enriched[i];
+        await tx.scanFinding.update({
+          where: { id: orig.id },
+          data: {
+            plain_explanation: nextItem.plain_explanation,
+            recommendation: nextItem.recommendation,
+            ai_fix_prompt: nextItem.ai_fix_prompt,
+            llm_source: nextItem.llm_source,
+          },
+        });
+      }
+
+      await tx.scanSession.update({
+        where: { id: session.id },
+        data: {
+          llm_source: stats.llmSource,
+          llm_model_used: stats.llmModelUsed,
+          gemini_call_count: { increment: stats.geminiCallCount },
+          fallback_count: stats.fallbackCount,
+        },
+      });
+    });
+
+    const refreshedFindings = await prisma.scanFinding.findMany({
+      where: { scan_session_id: session.id },
+      orderBy: [{ status_badge: 'asc' }, { severity: 'asc' }],
+    });
+
+    return sendSuccess(res, {
+      message: `Penjelasan & AI Fix Prompt berhasil ditulis ulang menggunakan ${stats.llmModelUsed}.`,
+      data: {
+        llmSource: stats.llmSource,
+        llmModelUsed: stats.llmModelUsed,
+        latencyMs: stats.latencyMs,
+        findings: refreshedFindings,
+      },
+    });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+/**
+ * POST /api/scans/:id/track-prompt-copy (Figma 18 — Metrik Salin Prompt 1-Click)
+ */
+export async function trackPromptCopy(req, res, next) {
+  try {
+    const { id } = req.params;
+    const session = await prisma.scanSession.findUnique({
+      where: { id },
+      include: { project: { select: { user_id: true } } },
+    });
+
+    if (!session) {
+      return sendError(res, {
+        status: 404,
+        message: 'Sesi pemindaian tidak ditemukan.',
+        error: 'SCAN_NOT_FOUND',
+      });
+    }
+
+    if (session.project.user_id !== req.user.id && req.user.role !== 'ADMIN') {
+      return sendError(res, {
+        status: 403,
+        message: 'Akses ditolak.',
+        error: 'FORBIDDEN',
+      });
+    }
+
+    const updated = await prisma.scanSession.update({
+      where: { id },
+      data: { ai_prompt_copied: { increment: 1 } },
+      select: { id: true, ai_prompt_copied: true },
+    });
+
+    return sendSuccess(res, {
+      message: 'Penyalinan AI Fix Prompt tercatat.',
+      data: { aiPromptCopied: updated.ai_prompt_copied },
     });
   } catch (err) {
     return next(err);

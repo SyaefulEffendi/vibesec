@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import {
+  compareProjectScans,
   createProject,
   deleteProject,
   getProjectDetail,
@@ -13,6 +14,7 @@ projectRouter.use(requireAuth);
 projectRouter.get('/', listProjects);
 projectRouter.post('/', createProject);
 projectRouter.get('/:id', getProjectDetail);
+projectRouter.get('/:id/compare', compareProjectScans);
 projectRouter.delete('/:id', deleteProject);
 
 export default projectRouter;

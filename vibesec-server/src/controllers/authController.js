@@ -987,3 +987,129 @@ export async function resetPassword(req, res, next) {
     return next(err);
   }
 }
+
+/**
+ * PATCH /api/auth/profile (Sesi 27 — Pengaturan Profil)
+ */
+export async function updateProfile(req, res, next) {
+  try {
+    const fullName = String(req.body?.fullName ?? req.body?.full_name ?? '').trim();
+    if (fullName.length < 2 || fullName.length > 100) {
+      return sendError(res, {
+        status: 400,
+        message: 'Nama lengkap minimal 2 karakter dan maksimal 100 karakter.',
+        error: 'VALIDATION_ERROR',
+      });
+    }
+
+    const updatedUser = await prisma.user.update({
+      where: { id: req.user.id },
+      data: { full_name: fullName },
+    });
+
+    return sendSuccess(res, {
+      message: 'Profil akun berhasil diperbarui.',
+      data: { user: formatSafeUser(updatedUser) },
+    });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+/**
+ * POST /api/auth/change-password (Sesi 27 — Ganti Password & Cabut Sesi Lain)
+ */
+export async function changePassword(req, res, next) {
+  try {
+    const currentPassword = String(req.body?.currentPassword ?? '');
+    const newPassword = String(req.body?.newPassword ?? '');
+    const confirmPassword = String(req.body?.confirmPassword ?? '');
+    const revokeOtherSessions = req.body?.revokeOtherSessions !== false;
+
+    const user = await prisma.user.findUnique({ where: { id: req.user.id } });
+    if (!user) {
+      return sendError(res, { status: 404, message: 'Akun tidak ditemukan.', error: 'NOT_FOUND' });
+    }
+
+    const validOld = await bcrypt.compare(currentPassword, user.password_hash);
+    if (!validOld) {
+      return sendError(res, {
+        status: 400,
+        message: 'Password saat ini tidak cocok.',
+        error: 'INVALID_CURRENT_PASSWORD',
+      });
+    }
+
+    if (newPassword !== confirmPassword) {
+      return sendError(res, {
+        status: 400,
+        message: 'Konfirmasi password baru tidak cocok.',
+        error: 'PASSWORD_MISMATCH',
+      });
+    }
+
+    const strength = validatePasswordStrength(newPassword);
+    if (!strength.valid) {
+      return sendError(res, {
+        status: 400,
+        message: strength.error,
+        error: 'WEAK_PASSWORD',
+      });
+    }
+
+    const sameAsOld = await bcrypt.compare(newPassword, user.password_hash);
+    if (sameAsOld) {
+      return sendError(res, {
+        status: 400,
+        message: 'Password baru tidak boleh sama dengan password lama.',
+        error: 'SAME_AS_OLD_PASSWORD',
+      });
+    }
+
+    const passwordHash = await bcrypt.hash(newPassword, BCRYPT_SALT_ROUNDS);
+    const updatedUser = await prisma.user.update({
+      where: { id: user.id },
+      data: {
+        password_hash: passwordHash,
+        ...(revokeOtherSessions ? { token_version: { increment: 1 } } : {}),
+      },
+    });
+
+    const token = signAuthToken(updatedUser, { expiresIn: '7d' });
+    return sendSuccess(res, {
+      message: revokeOtherSessions
+        ? 'Password berhasil diubah dan seluruh sesi perangkat lain telah dicabut.'
+        : 'Password berhasil diubah.',
+      data: {
+        token,
+        user: formatSafeUser(updatedUser),
+      },
+    });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+/**
+ * POST /api/auth/revoke-sessions (Sesi 27 — Cabut Seluruh Sesi Perangkat Lain)
+ */
+export async function revokeSessions(req, res, next) {
+  try {
+    const updatedUser = await prisma.user.update({
+      where: { id: req.user.id },
+      data: { token_version: { increment: 1 } },
+    });
+
+    const token = signAuthToken(updatedUser, { expiresIn: '7d' });
+    return sendSuccess(res, {
+      message: 'Seluruh sesi login pada perangkat lain berhasil dicabut. Perangkat ini tetap terhubung.',
+      data: {
+        token,
+        tokenVersion: updatedUser.token_version,
+        user: formatSafeUser(updatedUser),
+      },
+    });
+  } catch (err) {
+    return next(err);
+  }
+}

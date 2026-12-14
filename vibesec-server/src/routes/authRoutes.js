@@ -1,11 +1,14 @@
 import { Router } from 'express';
 import {
+  changePassword,
   completeRegister,
   getMe,
   login,
   requestRegisterOtp,
   requestResetOtp,
   resetPassword,
+  revokeSessions,
+  updateProfile,
   verifyRegisterOtp,
   verifyResetOtp,
 } from '../controllers/authController.js';
@@ -19,9 +22,12 @@ authRouter.post('/register/request-otp', otpIpRateLimiter, requestRegisterOtp);
 authRouter.post('/register/verify-otp', verifyRegisterOtp);
 authRouter.post('/register/complete', completeRegister);
 
-// Login & Profil Sesi Aktif (Figma 07)
+// Login, Profil & Keamanan Sesi (Figma 07 & Sesi 27)
 authRouter.post('/login', loginIpRateLimiter, login);
 authRouter.get('/me', requireAuth, getMe);
+authRouter.patch('/profile', requireAuth, updateProfile);
+authRouter.post('/change-password', requireAuth, changePassword);
+authRouter.post('/revoke-sessions', requireAuth, revokeSessions);
 
 // Lupa & Reset Password 3 langkah (Figma 20, 21, 22, 22b)
 authRouter.post('/forgot-password', otpIpRateLimiter, requestResetOtp);

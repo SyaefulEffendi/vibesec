@@ -1,16 +1,9 @@
 import { prisma } from '../config/prisma.js';
+import { calculateSecurityScore, getPenaltyForFinding, scoreToGrade } from '../services/scoreCalculator.js';
 import { sendError, sendSuccess } from '../utils/apiResponse.js';
 import { validateLocalhostUrl } from '../utils/localhostValidator.js';
 
-export function scoreToGrade(score) {
-  const s = Number(score || 0);
-  if (s >= 90) return 'A';
-  if (s >= 80) return 'B';
-  if (s >= 70) return 'C';
-  if (s >= 60) return 'D';
-  if (s >= 40) return 'E';
-  return 'F';
-}
+export { scoreToGrade };
 
 /**
  * GET /api/projects
@@ -286,6 +279,201 @@ export async function deleteProject(req, res, next) {
     return sendSuccess(res, {
       message: `Proyek "${project.project_name}" berhasil dihapus.`,
       data: { id },
+    });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+/**
+ * GET /api/projects/:id/compare (FR-REP-03, Figma 06 — Before vs After Validasi Sidang TA)
+ * Membandingkan dua sesi COMPLETED (?before=<id>&after=<id>; default Scan pertama vs terbaru).
+ */
+export async function compareProjectScans(req, res, next) {
+  try {
+    const { id } = req.params;
+    const project = await prisma.project.findUnique({
+      where: { id },
+      include: {
+        scan_sessions: {
+          where: { status: 'COMPLETED' },
+          orderBy: { scan_number: 'asc' },
+          include: {
+            findings: {
+              orderBy: [{ status_badge: 'asc' }, { severity: 'asc' }],
+            },
+          },
+        },
+      },
+    });
+
+    if (!project) {
+      return sendError(res, {
+        status: 404,
+        message: 'Proyek tidak ditemukan.',
+        error: 'PROJECT_NOT_FOUND',
+      });
+    }
+
+    if (project.user_id !== req.user.id && req.user.role !== 'ADMIN') {
+      return sendError(res, {
+        status: 403,
+        message: 'Kamu tidak memiliki izin melihat komparasi proyek ini.',
+        error: 'FORBIDDEN',
+      });
+    }
+
+    const completed = project.scan_sessions;
+    if (completed.length < 2) {
+      return sendSuccess(res, {
+        message: 'Proyek membutuhkan minimal 2 sesi audit selesai untuk komparasi Before vs After.',
+        data: {
+          comparable: false,
+          project: {
+            id: project.id,
+            projectName: project.project_name,
+            targetUrl: project.target_url,
+            primaryPort: project.primary_port,
+            backendPort: project.backend_port,
+          },
+          availableScans: completed.map((s) => ({
+            id: s.id,
+            scanNumber: s.scan_number,
+            sessionToken: s.session_token,
+            securityScore: s.security_score,
+            securityGrade: s.security_grade,
+            completedAt: s.completed_at,
+          })),
+        },
+      });
+    }
+
+    const beforeId = req.query.before ? String(req.query.before) : null;
+    const afterId = req.query.after ? String(req.query.after) : null;
+
+    const beforeScan = (beforeId && completed.find((s) => s.id === beforeId)) || completed[0];
+    const afterScan =
+      (afterId && completed.find((s) => s.id === afterId)) || completed[completed.length - 1];
+
+    const beforeScoreObj = calculateSecurityScore(beforeScan.findings);
+    const afterScoreObj = calculateSecurityScore(afterScan.findings);
+
+    // Susun Matriks Verifikasi OWASP (gabungan seluruh rule_code unik antara Scan Before & After)
+    const matrixMap = new Map();
+
+    const pickHigherRisk = (current, incoming) => {
+      const rank = { PERINGATAN: 3, INFO: 2, LULUS: 1 };
+      if (!current) return incoming;
+      return (rank[incoming.status_badge] || 0) >= (rank[current.status_badge] || 0)
+        ? incoming
+        : current;
+    };
+
+    for (const f of beforeScan.findings) {
+      const existing = matrixMap.get(f.rule_code) || {
+        ruleCode: f.rule_code,
+        owaspCategory: f.owasp_category,
+        checkTitle: f.check_title,
+        before: null,
+        after: null,
+      };
+      existing.before = pickHigherRisk(existing.before, f);
+      matrixMap.set(f.rule_code, existing);
+    }
+
+    for (const f of afterScan.findings) {
+      const existing = matrixMap.get(f.rule_code) || {
+        ruleCode: f.rule_code,
+        owaspCategory: f.owasp_category,
+        checkTitle: f.check_title,
+        before: null,
+        after: null,
+      };
+      existing.after = pickHigherRisk(existing.after, f);
+      matrixMap.set(f.rule_code, existing);
+    }
+
+    const matrix = Array.from(matrixMap.values()).map((row) => {
+      const beforeStatus = row.before?.status_badge || 'LULUS';
+      const afterStatus = row.after?.status_badge || 'LULUS';
+      const resolved = beforeStatus === 'PERINGATAN' && afterStatus === 'LULUS';
+      const regressed = beforeStatus !== 'PERINGATAN' && afterStatus === 'PERINGATAN';
+      const stillOpen = beforeStatus === 'PERINGATAN' && afterStatus === 'PERINGATAN';
+
+      return {
+        ruleCode: row.ruleCode,
+        owaspCategory: row.owaspCategory,
+        checkTitle: row.before?.check_title || row.after?.check_title || row.ruleCode,
+        beforeStatus,
+        afterStatus,
+        beforePenalty: getPenaltyForFinding(row.before),
+        afterPenalty: getPenaltyForFinding(row.after),
+        beforeDetail: row.before?.technical_detail || '',
+        afterDetail: row.after?.technical_detail || '',
+        afterEvidence: row.after?.evidence_payload || row.after?.technical_detail || '',
+        resolved,
+        regressed,
+        stillOpen,
+      };
+    });
+
+    // Urutkan: teratasi (hijau) dulu -> masih terbuka -> info -> lulus stabil
+    matrix.sort((a, b) => {
+      const order = (r) => (r.resolved ? 0 : r.stillOpen ? 1 : r.regressed ? 2 : r.afterStatus === 'INFO' ? 3 : 4);
+      return order(a) - order(b);
+    });
+
+    const totalBeforeWarnings = matrix.filter((r) => r.beforeStatus === 'PERINGATAN').length;
+    const resolvedCount = matrix.filter((r) => r.resolved).length;
+    const scoreDelta = afterScan.security_score - beforeScan.security_score;
+
+    const formatScanSide = (s, scoreObj) => ({
+      id: s.id,
+      scanNumber: s.scan_number,
+      sessionToken: s.session_token,
+      securityScore: s.security_score,
+      securityGrade: s.security_grade,
+      warningCount: s.warning_count,
+      infoCount: s.info_count,
+      passCount: s.pass_count,
+      completedAt: s.completed_at,
+      aiPromptCopied: s.ai_prompt_copied,
+      formulaText: scoreObj.formulaText,
+      findings: s.findings,
+    });
+
+    return sendSuccess(res, {
+      message: 'Komparasi Before vs After berhasil dihitung.',
+      data: {
+        comparable: true,
+        project: {
+          id: project.id,
+          projectName: project.project_name,
+          targetUrl: project.target_url,
+          primaryPort: project.primary_port,
+          backendPort: project.backend_port,
+        },
+        availableScans: completed.map((s) => ({
+          id: s.id,
+          scanNumber: s.scan_number,
+          sessionToken: s.session_token,
+          securityScore: s.security_score,
+          securityGrade: s.security_grade,
+          completedAt: s.completed_at,
+        })),
+        before: formatScanSide(beforeScan, beforeScoreObj),
+        after: formatScanSide(afterScan, afterScoreObj),
+        delta: {
+          scoreDelta,
+          fromGrade: beforeScan.security_grade,
+          toGrade: afterScan.security_grade,
+          resolvedCount,
+          totalBeforeWarnings,
+          warningDelta: `${beforeScan.warning_count} → ${afterScan.warning_count}`,
+          passDelta: `${beforeScan.pass_count} → ${afterScan.pass_count}`,
+        },
+        matrix,
+      },
     });
   } catch (err) {
     return next(err);
