@@ -15,6 +15,20 @@ import {
 const TOKEN_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const SESSION_TOKEN_TTL_MS = 10 * 60 * 1000; // 10 menit sesuai Figma 14 & PRD v2.1.0
 
+function isRemoteAgentMode() {
+  return process.env.REMOTE_AGENT_MODE === 'true' || process.env.NODE_ENV === 'production';
+}
+
+function buildAgentCommands(sessionToken) {
+  const publicServer = (process.env.PUBLIC_SERVER_URL || '').trim().replace(/\/+$/, '');
+  const serverFlag =
+    publicServer && publicServer !== 'http://localhost:4000' ? ` --server ${publicServer}` : '';
+  return {
+    npxCommand: `npx vibesec-agent --token ${sessionToken}${serverFlag}`,
+    localCommand: `npm run agent -- --token ${sessionToken}${serverFlag}`,
+  };
+}
+
 function generateSessionToken() {
   const bytes = crypto.randomBytes(8);
   let partA = '';
@@ -85,6 +99,20 @@ export async function checkLocalTarget(req, res, next) {
       });
     }
 
+    if (isRemoteAgentMode()) {
+      return sendSuccess(res, {
+        message: `URL localhost valid (port ${urlCheck.port}). Kesiapan port akan diverifikasi langsung oleh Local Agent di laptopmu.`,
+        data: {
+          normalizedUrl: urlCheck.normalizedUrl,
+          port: urlCheck.port,
+          reachable: true,
+          remoteMode: true,
+          latencyMs: null,
+          checkedAt: new Date().toISOString(),
+        },
+      });
+    }
+
     const probe = await probeLocalTcpPort(urlCheck.hostname, urlCheck.port, 2500);
 
     return sendSuccess(res, {
@@ -95,6 +123,7 @@ export async function checkLocalTarget(req, res, next) {
         normalizedUrl: urlCheck.normalizedUrl,
         port: urlCheck.port,
         reachable: probe.reachable,
+        remoteMode: false,
         latencyMs: probe.latencyMs,
         checkedAt: new Date().toISOString(),
       },
@@ -202,6 +231,7 @@ export async function createScanSession(req, res, next) {
 
     // Simpan opsi runtime untuk sesi WebSocket ini
     setSessionOptions(sessionToken, normalizedOptions);
+    const { npxCommand, localCommand } = buildAgentCommands(sessionToken);
 
     return sendSuccess(res, {
       status: 201,
@@ -225,8 +255,8 @@ export async function createScanSession(req, res, next) {
           backendPort: project.backend_port,
         },
         options: normalizedOptions,
-        npxCommand: `npx vibesec-agent --token ${sessionToken}`,
-        localCommand: `npm run agent -- --token ${sessionToken}`,
+        npxCommand,
+        localCommand,
         quota: req.quota,
       },
     });
@@ -297,6 +327,7 @@ export async function getScanSession(req, res, next) {
 
     const live = getLiveRoomSnapshot(session.session_token);
     const scoreBreakdown = calculateSecurityScore(session.findings);
+    const { npxCommand, localCommand } = buildAgentCommands(session.session_token);
 
     return sendSuccess(res, {
       message: 'Detail sesi pemindaian berhasil diambil.',
@@ -336,8 +367,8 @@ export async function getScanSession(req, res, next) {
         scoreBreakdown,
         geminiConfigured: isGeminiConfigured(),
         live,
-        npxCommand: `npx vibesec-agent --token ${session.session_token}`,
-        localCommand: `npm run agent -- --token ${session.session_token}`,
+        npxCommand,
+        localCommand,
       },
     });
   } catch (err) {

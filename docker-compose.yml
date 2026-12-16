@@ -1,0 +1,93 @@
+# ==============================================================================
+# VibeSec — Docker Compose (Production & Pre-VPS Verification Stack)
+# Menjalankan 3 layanan utama dalam 1 jaringan terisolasi:
+#   1. vibesec-db     : MySQL 8.4 (volume persisten)
+#   2. vibesec-server : Node.js Express + Socket.io + Prisma + Google Gemini
+#   3. vibesec-web    : React SPA + Nginx Reverse Proxy (/ , /api , /socket.io)
+#
+# Catatan Arsitektur:
+# - vibesec-agent TIDAK dijalankan di dalam VPS/Docker server karena wajib
+#   berjalan di laptop masing-masing pengguna untuk mengakses localhost target.
+# - vulnerable-test-app TIDAK dijalankan di produksi VPS (khusus demo lokal TA).
+# ==============================================================================
+
+services:
+  vibesec-db:
+    image: mysql:8.4
+    container_name: vibesec-db
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-vibesec_root_2026}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-vibesec_db}
+      MYSQL_USER: ${MYSQL_USER:-vibesec}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-vibesec_pass_2026}
+      TZ: Asia/Jakarta
+    ports:
+      # Dipetakan ke 127.0.0.1:3307 (bukan 3306) agar tidak bentrok dengan MySQL Laragon di laptop
+      - "127.0.0.1:${DB_HOST_PORT:-3307}:3306"
+    volumes:
+      - vibesec_mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 25s
+    networks:
+      - vibesec-net
+
+  vibesec-server:
+    build:
+      context: ./vibesec-server
+      dockerfile: Dockerfile
+    container_name: vibesec-server
+    restart: unless-stopped
+    depends_on:
+      vibesec-db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      REMOTE_AGENT_MODE: "true"
+      CLIENT_ORIGIN: ${CLIENT_ORIGIN:-http://localhost:8080}
+      PUBLIC_SERVER_URL: ${PUBLIC_SERVER_URL:-http://localhost:8080}
+      DATABASE_URL: mysql://${MYSQL_USER:-vibesec}:${MYSQL_PASSWORD:-vibesec_pass_2026}@vibesec-db:3306/${MYSQL_DATABASE:-vibesec_db}
+      JWT_SECRET: ${JWT_SECRET:-ganti-jwt-secret-produksi-vibesec-minimal-32-karakter-2026}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-7d}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODELS: ${GEMINI_MODELS:-gemini-3.5-flash-lite,gemini-3.5-flash}
+      SMTP_HOST: ${SMTP_HOST:-smtp.gmail.com}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-VibeSec <no-reply@vibesec.id>}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@vibesec.id}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-AdminVibeSec2026!}
+      ADMIN_FULL_NAME: ${ADMIN_FULL_NAME:-Admin Peneliti VibeSec}
+      TZ: Asia/Jakarta
+    networks:
+      - vibesec-net
+
+  vibesec-web:
+    build:
+      context: ./vibesec-web
+      dockerfile: Dockerfile
+    container_name: vibesec-web
+    restart: unless-stopped
+    depends_on:
+      vibesec-server:
+        condition: service_healthy
+    ports:
+      # Akses tunggal lewat 1 port: http://localhost:8080 (lokal) atau di-proxy Nginx kampus -> vibesec.tifpsdku.com
+      - "${WEB_PORT:-8080}:80"
+    networks:
+      - vibesec-net
+
+volumes:
+  vibesec_mysql_data:
+    name: vibesec_mysql_data
+
+networks:
+  vibesec-net:
+    driver: bridge

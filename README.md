@@ -109,22 +109,42 @@ npm run dev:web
 
 ---
 
-## Panduan Singkat Deployment ke VPS (Produksi Publik)
+## Panduan Deployment dengan Docker Compose (Lokal & VPS Kampus)
 
-1. **Build Frontend (`vibesec-web`):**
-   - Atur `vibesec-web/.env` dengan URL API & Socket VPS (`VITE_API_URL="https://api.domainmu.id/api"` dan `VITE_SOCKET_URL="https://api.domainmu.id"`).
-   - Jalankan `npm run build --workspace=vibesec-web` lalu layani folder `vibesec-web/dist/` menggunakan **Nginx** atau **Caddy** (aktifkan SPA fallback `try_files $uri /index.html;` dan HTTPS TLS).
-2. **Jalankan Backend (`vibesec-server`) dengan PM2:**
-   - Atur `vibesec-server/.env`: `NODE_ENV=production`, `CLIENT_ORIGIN="https://domainmu.id"`, `DATABASE_URL` MySQL VPS, `JWT_SECRET` acak baru, `GEMINI_API_KEY`, dan SMTP.
-   - Jalankan `npm run db:deploy --workspace=vibesec-server` (`prisma migrate deploy`) dan `npm run db:seed`.
-   - Jalankan server via PM2 (`pm2 start vibesec-server/src/server.js --name vibesec-server`) dan konfigurasi Reverse Proxy Nginx/Caddy dengan dukungan **WebSocket Upgrade** (`Upgrade` & `Connection: upgrade`) menuju port `4000`.
-3. **Publikasi `vibesec-agent` ke npm (untuk mode `npx`):**
-   - Dari folder `vibesec-agent/`, jalankan `npm publish --access public`.
-   - Pengguna mana pun kini dapat langsung mengaudit aplikasi `localhost` di laptop mereka masing-masing cukup dengan:
-     ```bash
-     npx vibesec-agent --token VS-XXXX-XXXX --server https://api.domainmu.id
-     ```
-   - `vibesec-agent` tetap berjalan di laptop pengguna dan **hanya mengakses `localhost` pengguna**, bukan jaringan server VPS.
+VibeSec sudah dilengkapi `docker-compose.yml` berisi 3 container terintegrasi dalam satu jaringan internal:
+- **`vibesec-db`** (`mysql:8.4`, volume persisten `vibesec_mysql_data`, dipetakan ke `127.0.0.1:3307` agar tidak bentrok dengan MySQL Laragon `3306`)
+- **`vibesec-server`** (`node:22-alpine`, otomatis menjalankan `prisma migrate deploy` + `seed.js` saat startup, aktif `REMOTE_AGENT_MODE=true`)
+- **`vibesec-web`** (`nginx:1.27-alpine`, melayani React SPA + reverse proxy `/api/` dan `/socket.io/` WebSocket Upgrade dalam 1 port tunggal `WEB_PORT=8080`)
+
+> **Catatan Arsitektur:** `vibesec-agent` tetap dijalankan di laptop pengguna (bukan di dalam Docker VPS) agar dapat mengakses `localhost` target, dan `vulnerable-test-app` tidak dijalankan di produksi VPS.
+
+### 1. Uji Coba Docker di Laptop
+```powershell
+# Salin template .env.docker.example menjadi .env.docker lalu isi kunci rahasia
+Copy-Item .env.docker.example .env.docker
+
+# Build & nyalakan seluruh stack (DB + Backend + Frontend/Nginx)
+docker compose --env-file .env.docker up -d --build
+
+# Cek status health container
+docker compose ps
+```
+Buka **`http://localhost:8080`** di browser! Saat membuat sesi scan, perintah agent otomatis diarahkan ke `--server http://localhost:8080`.
+
+### 2. Deploy ke VPS Kampus (1 Subdomain: `https://vibesec.tifpsdku.com`)
+1. Clone repo ke VPS, lalu buat `.env.docker` dari `.env.docker.example` dan ubah:
+   - `CLIENT_ORIGIN=https://vibesec.tifpsdku.com`
+   - `PUBLIC_SERVER_URL=https://vibesec.tifpsdku.com`
+   - Password MySQL & `JWT_SECRET` acak baru yang kuat.
+2. Jalankan:
+   ```bash
+   docker compose --env-file .env.docker up -d --build
+   ```
+3. Arahkan reverse proxy Nginx host kampus (`https://vibesec.tifpsdku.com`, HTTPS SSL) ke `http://127.0.0.1:8080` dengan header `Upgrade` & `Connection "upgrade"` untuk WebSocket.
+4. Publikasikan `vibesec-agent` ke npmjs.com (hapus `"private": true` di `vibesec-agent/package.json`, lalu jalankan `npm publish --access public`) agar pengguna lain dapat langsung menjalankan:
+   ```bash
+   npx vibesec-agent --token VS-XXXX-XXXX --server https://vibesec.tifpsdku.com
+   ```
 
 ---
 

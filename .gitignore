@@ -6,6 +6,8 @@ node_modules/
 # Environment & Secrets (NEVER commit secrets!)
 .env
 .env.local
+.env.docker
+.env.production
 .env.development.local
 .env.test.local
 .env.production.local

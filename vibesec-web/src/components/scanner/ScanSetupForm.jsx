@@ -94,6 +94,7 @@ export function ScanSetupForm({
         loading: false,
         checked: true,
         reachable: Boolean(res.reachable),
+        remoteMode: Boolean(res.remoteMode),
         latencyMs: res.latencyMs ?? null,
         port: res.port ?? check.port,
         checkedAt: res.checkedAt || new Date().toISOString(),
@@ -351,8 +352,11 @@ export function ScanSetupForm({
                   <span className="inline-flex items-center gap-1.5 rounded-[8px] border-[1.5px] border-[#191A23] bg-[#B9FF66]/45 px-2.5 py-1 font-mono text-[11px] font-semibold text-[#191A23]">
                     <span className="h-2 w-2 rounded-full bg-[#B9FF66] ring-1 ring-[#191A23]" />
                     <span>
-                      Port {probeState.port} Aktif Listening
-                      {probeState.latencyMs ? `, ${probeState.latencyMs} ms` : ''}
+                      {probeState.remoteMode
+                        ? `Port ${probeState.port} Valid (Dicek Agent)`
+                        : `Port ${probeState.port} Aktif Listening${
+                            probeState.latencyMs ? `, ${probeState.latencyMs} ms` : ''
+                          }`}
                     </span>
                   </span>
                 ) : probeState.checked && probeState.reachable === false ? (
