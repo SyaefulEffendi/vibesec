@@ -10,14 +10,14 @@ import chalk from 'chalk';
  * ⊘ Dilewati oleh action blacklist
  * ✕ Error fatal (originGuard, port mati, server crash)
  */
-export function printBanner(version = '2.1.0') {
+export function printBanner(version = '3.0.0') {
   console.log('');
   console.log(
     chalk.bgHex('#B9FF66').hex('#191A23').bold(' vibesec ') +
       ' ' +
       chalk.white(`agent v${version}`) +
       '  ' +
-      chalk.gray('DAST lokal untuk OWASP Top 10')
+      chalk.gray('Hybrid DAST + Local SAST untuk OWASP Top 10')
   );
   console.log('');
 }

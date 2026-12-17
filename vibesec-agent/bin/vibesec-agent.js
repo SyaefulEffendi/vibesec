@@ -26,13 +26,15 @@ import {
 import { runBfsPreAuthCrawl } from '../src/crawler/bfsPreAuthCrawler.js';
 import { runDomDiffPostAuthCrawl } from '../src/crawler/domDiffPostAuthCrawler.js';
 import { runAllOwaspRules } from '../src/owaspRules/index.js';
+import { runLocalSastScan } from '../src/sast/index.js';
 
-const AGENT_VERSION = '2.1.0';
+const AGENT_VERSION = '3.0.0';
 
 function parseArgs(argv) {
   const result = {
     token: null,
     server: process.env.VIBESEC_SERVER_URL || 'http://localhost:4000',
+    dir: null,
     help: false,
   };
 
@@ -50,6 +52,11 @@ function parseArgs(argv) {
       i += 1;
     } else if (arg.startsWith('--server=')) {
       result.server = arg.slice('--server='.length);
+    } else if (arg === '--dir' || arg === '-d') {
+      result.dir = argv[i + 1] || null;
+      i += 1;
+    } else if (arg.startsWith('--dir=')) {
+      result.dir = arg.slice('--dir='.length);
     }
   }
 
@@ -59,11 +66,13 @@ function parseArgs(argv) {
 function printHelp() {
   printBanner(AGENT_VERSION);
   console.log('Penggunaan:');
-  console.log('  vibesec-agent --token <SESSION_TOKEN> [--server http://localhost:4000]\n');
-  console.log('Contoh (Monorepo Lokal):');
+  console.log('  vibesec-agent --token <SESSION_TOKEN> [--dir <FOLDER_PROYEK>] [--server http://localhost:4000]\n');
+  console.log('Contoh Pure DAST (Monorepo Lokal):');
   console.log('  npm run agent -- --token VS-7741-K9P\n');
+  console.log('Contoh Hybrid DAST + Local SAST (White-Box):');
+  console.log('  npm run agent -- --token VS-7741-K9P --dir ./vulnerable-test-app\n');
   console.log('Contoh (npx):');
-  console.log('  npx vibesec-agent --token VS-7741-K9P\n');
+  console.log('  npx vibesec-agent --token VS-7741-K9P --dir ./my-app\n');
 }
 
 function waitForInteractiveResume({ page, socket, shouldStop }) {
@@ -201,8 +210,14 @@ async function main() {
   }
 
   const scanStartedAt = Date.now();
-  const { targetUrl, options = {} } = handshake;
+  const { targetUrl, options = {}, localFolderPath = null, scanMode: requestedScanMode = 'DAST_ONLY' } = handshake;
+  const effectiveProjectDir = args.dir || localFolderPath || null;
   logPass(`Terhubung ke ${args.server}, room ${args.token}`);
+  if (effectiveProjectDir) {
+    logPass('Mode Hybrid (DAST + Local SAST) aktif', `folder: ${effectiveProjectDir}`);
+  } else if (requestedScanMode === 'HYBRID_DAST_SAST') {
+    logInfo('SAST', 'Mode Hybrid diminta tanpa folder lokal (--dir). Menjalankan Pure DAST.');
+  }
 
   // 2. Origin Guard Strict Localhost Check (FR-CONN-01)
   try {
@@ -488,7 +503,94 @@ async function main() {
     return;
   }
 
+  // === FASE 3B: LOCAL SAST / WHITE-BOX CODE ANALYSIS (OPSIONAL — HYBRID MODE) ===
+  let sastResult = null;
+  if (effectiveProjectDir) {
+    logPhaseHeader('Fase 3B', 'Local SAST (AST + Regex + Shannon Entropy — Zero-Upload)');
+    socket.emit('agent:status', {
+      status: 'SCANNING_SAST',
+      progress: {
+        postAuth: {
+          status: 'done',
+          detail: `${findings.length} pemeriksaan DAST OWASP selesai`,
+          percent: 100,
+        },
+        sast: {
+          status: 'active',
+          detail: 'Memindai kode lokal (AST + Shannon Entropy)...',
+        },
+      },
+    });
+
+    sastResult = await runLocalSastScan({
+      projectDir: effectiveProjectDir,
+      onFinding: (finding, owaspCode) => {
+        const locationLabel = finding.file_path
+          ? ` [${finding.file_path}${finding.line_number ? `:${finding.line_number}` : ''}]`
+          : '';
+        if (finding.status_badge === 'PERINGATAN') {
+          logWarn(`SAST/${owaspCode}`, `${finding.check_title}${locationLabel}`);
+          emitLog('warn', `[SAST] ${finding.check_title}${locationLabel}`, {
+            owasp: owaspCode,
+            badge: 'PERINGATAN',
+            source: 'SAST',
+          });
+        } else if (finding.status_badge === 'INFO') {
+          logInfo(`SAST/${owaspCode}`, `${finding.check_title}${locationLabel}`);
+          emitLog('info', `[SAST] ${finding.check_title}${locationLabel}`, {
+            owasp: owaspCode,
+            badge: 'INFO',
+            source: 'SAST',
+          });
+        } else {
+          logPassRule(`SAST/${owaspCode}`, `${finding.check_title}`);
+          emitLog('success', `[SAST] ${finding.check_title}`, {
+            owasp: owaspCode,
+            badge: 'LULUS',
+            source: 'SAST',
+          });
+        }
+      },
+      onLog: ({ level, message }) => emitLog(level, message, { source: 'SAST' }),
+    });
+
+    if (sastResult.ok) {
+      findings.push(...sastResult.findings);
+      logPass(
+        `Local SAST selesai: ${sastResult.filesScanned} file kode dipindai (${sastResult.findings.length} cek SAST)`,
+        `${sastResult.durationMs} ms · ${sastResult.detectedStack}`
+      );
+      socket.emit('agent:status', {
+        detectedStack: sastResult.detectedStack,
+        sastFilesScanned: sastResult.filesScanned,
+        progress: {
+          sast: {
+            status: 'done',
+            detail: `${sastResult.filesScanned} file dipindai (${sastResult.durationMs} ms · ${sastResult.detectedStack})`,
+          },
+        },
+      });
+    } else {
+      logInfo('SAST', `Local SAST dilewati: ${sastResult.error}`);
+      socket.emit('agent:status', {
+        progress: {
+          sast: {
+            status: 'done',
+            detail: `Dilewati: ${sastResult.error}`,
+          },
+        },
+      });
+    }
+  }
+
+  if (stopRequested || pwSession.crashState.crashed) {
+    await pwSession.close();
+    socket.disconnect();
+    return;
+  }
+
   // === FASE 4: PENGIRIMAN HASIL TERSTRUKTUR KE SERVER & PENYUSUNAN LAPORAN ===
+  const finalScanMode = sastResult?.ok ? 'HYBRID_DAST_SAST' : 'DAST_ONLY';
   logPhaseHeader('Fase 4', 'Penyusunan Laporan & Skor Keamanan');
   socket.emit('agent:status', {
     status: 'GENERATING_REPORT',
@@ -498,6 +600,14 @@ async function main() {
         detail: `${findings.length} pemeriksaan OWASP selesai`,
         percent: 100,
       },
+      ...(sastResult?.ok
+        ? {
+            sast: {
+              status: 'done',
+              detail: `${sastResult.filesScanned} file dipindai (${sastResult.detectedStack})`,
+            },
+          }
+        : {}),
       remediation: {
         status: 'active',
         detail: 'Menghitung skor keamanan & menyusun remediasi...',
@@ -512,17 +622,25 @@ async function main() {
   }).start();
 
   const submitAck = await new Promise((resolve) => {
-    socket.timeout(30_000).emit(
+    socket.timeout(60_000).emit(
       'agent:submit_findings',
       {
         findings,
         durationSeconds,
+        scanMode: finalScanMode,
+        sastFilesScanned: sastResult?.filesScanned ?? 0,
+        detectedStack: sastResult?.detectedStack ?? null,
         metadata: {
           preAuthPages: preAuthResult.visitedUrls.length,
           postAuthPages: postAuthResult.privatePageUrls.length,
           domDiffCount: postAuthResult.domDiffElements.length,
           blacklistSkipped: postAuthResult.blacklistSkipped.length,
           detectedBackends: sniffer.getDetectedBackends(),
+          sastFilesScanned: sastResult?.filesScanned ?? 0,
+          sastDetectedStack: sastResult?.detectedStack ?? null,
+          sastRoutesFound:
+            (sastResult?.routes?.pageRoutes?.length ?? 0) +
+            (sastResult?.routes?.apiRoutes?.length ?? 0),
         },
       },
       (err, response) => {

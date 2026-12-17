@@ -1,9 +1,9 @@
 {
   "name": "vibesec-agent",
-  "version": "2.1.0",
+  "version": "3.0.0",
   "private": true,
   "type": "module",
-  "description": "VibeSec Local DAST Scanner Agent (Playwright Runtime Black-Box Auditor)",
+  "description": "VibeSec Local Hybrid DAST & SAST Scanner Agent (Playwright Runtime + AST/Entropy Static Auditor)",
   "bin": {
     "vibesec-agent": "./bin/vibesec-agent.js"
   },
@@ -12,7 +12,10 @@
     "install-browser": "playwright install chromium"
   },
   "dependencies": {
+    "@babel/parser": "^7.29.19",
     "chalk": "^5.4.1",
+    "fast-glob": "^3.3.3",
+    "ignore": "^7.0.18",
     "ora": "^8.2.0",
     "playwright": "^1.52.0",
     "socket.io-client": "^4.8.1"

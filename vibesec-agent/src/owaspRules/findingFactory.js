@@ -5,6 +5,7 @@
 export function createFinding({
   rule_code,
   owasp_category,
+  detection_source = 'DAST',
   status_badge,
   severity,
   check_title,
@@ -13,6 +14,9 @@ export function createFinding({
   target_url = null,
   element_selector = null,
   evidence_payload = null,
+  file_path = null,
+  line_number = null,
+  code_snippet = null,
 }) {
   let resolvedOrigin = target_origin;
   if (!resolvedOrigin && target_url) {
@@ -26,6 +30,7 @@ export function createFinding({
   return {
     rule_code: String(rule_code).slice(0, 50),
     owasp_category,
+    detection_source,
     status_badge,
     severity,
     check_title: String(check_title || '').slice(0, 200),
@@ -34,6 +39,9 @@ export function createFinding({
     target_url: target_url ? String(target_url).slice(0, 255) : null,
     element_selector: element_selector ? String(element_selector).slice(0, 300) : null,
     evidence_payload: evidence_payload ? String(evidence_payload).slice(0, 2000) : null,
+    file_path: file_path ? String(file_path).replace(/\\/g, '/').slice(0, 500) : null,
+    line_number: Number.isInteger(Number(line_number)) && Number(line_number) > 0 ? Number(line_number) : null,
+    code_snippet: code_snippet ? String(code_snippet).slice(0, 3000) : null,
   };
 }
 
