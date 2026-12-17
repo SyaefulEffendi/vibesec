@@ -22,10 +22,22 @@ enum ScanStatus {
   SCANNING_PRE_AUTH
   WAITING_USER_LOGIN
   SCANNING_POST_AUTH
+  SCANNING_SAST
   GENERATING_REPORT
   COMPLETED
   FAILED
   CANCELLED
+}
+
+enum ScanMode {
+  DAST_ONLY
+  HYBRID_DAST_SAST
+}
+
+enum DetectionSource {
+  DAST
+  SAST
+  HYBRID
 }
 
 enum OwaspCategory {
@@ -90,46 +102,50 @@ model OtpVerification {
 }
 
 model Project {
-  id            String        @id @default(uuid()) @db.Char(36)
-  user_id       String        @db.Char(36)
-  project_name  String        @db.VarChar(120)
-  target_url    String        @db.VarChar(255)
-  primary_port  Int
-  backend_port  Int?
-  created_at    DateTime      @default(now())
-  updated_at    DateTime      @default(now()) @updatedAt
-  user          User          @relation(fields: [user_id], references: [id], onDelete: Cascade)
-  scan_sessions ScanSession[]
+  id                String        @id @default(uuid()) @db.Char(36)
+  user_id           String        @db.Char(36)
+  project_name      String        @db.VarChar(120)
+  target_url        String        @db.VarChar(255)
+  primary_port      Int
+  backend_port      Int?
+  local_folder_path String?       @db.VarChar(500)
+  detected_stack    String?       @db.VarChar(100)
+  created_at        DateTime      @default(now())
+  updated_at        DateTime      @default(now()) @updatedAt
+  user              User          @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  scan_sessions     ScanSession[]
 
   @@index([user_id])
   @@map("projects")
 }
 
 model ScanSession {
-  id                String        @id @default(uuid()) @db.Char(36)
-  project_id        String        @db.Char(36)
-  session_token     String        @unique @db.VarChar(32)
-  token_expires_at  DateTime
-  agent_connected   Boolean       @default(false)
-  scan_number       Int
-  status            ScanStatus    @default(WAITING_AGENT)
-  security_score    Int           @default(0)
-  security_grade    String        @default("F") @db.Char(1)
-  warning_count     Int           @default(0)
-  info_count        Int           @default(0)
-  pass_count        Int           @default(0)
-  duration_seconds  Int?
-  llm_model_used    String?       @db.VarChar(80)
-  llm_source        LlmSource?
-  cache_hit_count   Int           @default(0)
-  gemini_call_count Int           @default(0)
-  fallback_count    Int           @default(0)
-  ai_prompt_copied  Int           @default(0)
-  error_message     String?       @db.Text
-  started_at        DateTime      @default(now())
-  completed_at      DateTime?
-  project           Project       @relation(fields: [project_id], references: [id], onDelete: Cascade)
-  findings          ScanFinding[]
+  id                 String        @id @default(uuid()) @db.Char(36)
+  project_id         String        @db.Char(36)
+  session_token      String        @unique @db.VarChar(32)
+  token_expires_at   DateTime
+  agent_connected    Boolean       @default(false)
+  scan_number        Int
+  scan_mode          ScanMode      @default(DAST_ONLY)
+  sast_files_scanned Int           @default(0)
+  status             ScanStatus    @default(WAITING_AGENT)
+  security_score     Int           @default(0)
+  security_grade     String        @default("F") @db.Char(1)
+  warning_count      Int           @default(0)
+  info_count         Int           @default(0)
+  pass_count         Int           @default(0)
+  duration_seconds   Int?
+  llm_model_used     String?       @db.VarChar(80)
+  llm_source         LlmSource?
+  cache_hit_count    Int           @default(0)
+  gemini_call_count  Int           @default(0)
+  fallback_count     Int           @default(0)
+  ai_prompt_copied   Int           @default(0)
+  error_message      String?       @db.Text
+  started_at         DateTime      @default(now())
+  completed_at       DateTime?
+  project            Project       @relation(fields: [project_id], references: [id], onDelete: Cascade)
+  findings           ScanFinding[]
 
   @@index([project_id])
   @@index([status])
@@ -137,23 +153,27 @@ model ScanSession {
 }
 
 model ScanFinding {
-  id                String        @id @default(uuid()) @db.Char(36)
-  scan_session_id   String        @db.Char(36)
-  rule_code         String        @db.VarChar(50)
+  id                String          @id @default(uuid()) @db.Char(36)
+  scan_session_id   String          @db.Char(36)
+  rule_code         String          @db.VarChar(50)
   owasp_category    OwaspCategory
+  detection_source  DetectionSource @default(DAST)
   status_badge      StatusBadge
   severity          Severity
-  check_title       String        @db.VarChar(200)
-  technical_detail  String        @db.Text
-  target_origin     String?       @db.VarChar(120)
-  target_url        String?       @db.VarChar(255)
-  element_selector  String?       @db.VarChar(300)
-  evidence_payload  String?       @db.Text
-  plain_explanation String        @db.Text
-  recommendation    String        @db.Text
-  ai_fix_prompt     String?       @db.Text
-  llm_source        LlmSource     @default(FALLBACK)
-  scan_session      ScanSession   @relation(fields: [scan_session_id], references: [id], onDelete: Cascade)
+  check_title       String          @db.VarChar(200)
+  technical_detail  String          @db.Text
+  target_origin     String?         @db.VarChar(120)
+  target_url        String?         @db.VarChar(255)
+  element_selector  String?         @db.VarChar(300)
+  evidence_payload  String?         @db.Text
+  file_path         String?         @db.VarChar(500)
+  line_number       Int?
+  code_snippet      String?         @db.Text
+  plain_explanation String          @db.Text
+  recommendation    String          @db.Text
+  ai_fix_prompt     String?         @db.Text
+  llm_source        LlmSource       @default(FALLBACK)
+  scan_session      ScanSession     @relation(fields: [scan_session_id], references: [id], onDelete: Cascade)
 
   @@index([scan_session_id])
   @@index([rule_code])

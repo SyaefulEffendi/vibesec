@@ -1,17 +1,17 @@
 # Product Requirements Document (PRD): VibeSec
 
-**Rancang Bangun VibeSec: Sistem Audit Keamanan Aplikasi Web Lokal Hasil AI-Assisted Coding Menggunakan Metode Dynamic Application Security Testing (DAST) Berbasis OWASP Top 10**
+**Rancang Bangun VibeSec: Sistem Audit Keamanan Aplikasi Web Lokal Hasil AI-Assisted Coding Menggunakan Metode Hybrid DAST (Black-Box) & Local SAST (White-Box) Berbasis OWASP Top 10**
 
 | Metadata Dokumen | Detail Informasi |
 | :--- | :--- |
 | **Nama Produk** | **VibeSec** (`vibesec.id`) |
-| **Versi Dokumen** | `v2.1.0` (*Living Document — Figma Sync, Security Hardening & TA Accuracy Update*) |
-| **Status** | *Approved for Development* |
-| **Metode Pengujian** | **Pure DAST (*Dynamic Application Security Testing*) — *Black-Box Testing*** |
-| **Standar Acuan Rule** | **OWASP Top 10** (Fokus 5 Kategori *Runtime*: A01, A02, A03, A05, A07) |
-| **Arsitektur Sistem** | Cloud Web Dashboard + Local CLI Agent (*Playwright Runtime Scanner*) |
-| **Tech Stack Utama** | Full-Stack JavaScript (React.js, Vite, Tailwind CSS, Node.js, Express.js, MySQL 8.x / Prisma 6, Playwright) |
-| **Model AI / LLM** | Google Gemini Free-Tier Chain via `@google/genai` (Default `.env`: `gemini-2.5-flash-lite`, `gemini-2.5-flash` + *Fallback* Kamus Lokal) |
+| **Versi Dokumen** | `v3.0.0` (*Living Document — Dual-Mode Pure DAST & Hybrid Local SAST, Docker Ready*) |
+| **Status** | *Implemented & Verified* |
+| **Metode Pengujian** | **Dual-Mode: Pure DAST (*Black-Box*) & Hybrid DAST + Local SAST (*White-Box AST, Regex, Shannon Entropy*)** |
+| **Standar Acuan Rule** | **OWASP Top 10** (5 Kategori: A01, A02, A03, A05, A07 — Runtime & Source Code Pinpointing) |
+| **Arsitektur Sistem** | Cloud/Docker Web Dashboard + Local CLI Agent (*Playwright Runtime + Local AST/Entropy Scanner*) |
+| **Tech Stack Utama** | Full-Stack JavaScript (React 19, Vite 6, Tailwind CSS v4, Node.js, Express 5, MySQL 8.4 / Prisma 6, Playwright, `@babel/parser`, `fast-glob`, Docker Compose) |
+| **Model AI / LLM** | Google Gemini Free-Tier Chain via `@google/genai` (`gemini-3.5-flash-lite`, `gemini-3.5-flash` + *Fallback* Kamus Lokal) |
 
 ---
 
@@ -26,6 +26,7 @@
 | `v1.0` | 16 Okt 2026 | Baseline Hybrid | Penambahan autentikasi wajib Login + OTP Email, kuota harian ($5\times$/hari untuk User, Unlimited untuk Admin), dan konsep awal Hybrid DAST-SAST. |
 | `v2.0` | 06 Nov 2026 | **Revisi Dosen Pembimbing (Fokus Murni DAST / Black-Box & OWASP Top 10)** | **Perubahan Mayor:** Menghapus modul SAST (pembacaan folder kode sumber lokal) sesuai arahan dosen pembimbing agar penelitian fokus mendalam pada **DAST (*Black-Box Testing*)**. Menetapkan **OWASP Top 10** (A01, A02, A03, A05, A07) sebagai standar aturan pengujian, menyederhanakan input pengguna (hanya URL `localhost`), serta memindahkan deteksi kebocoran *API Key* ke analisis *Client-Side Bundle & Network Traffic* di browser. |
 | `v2.1` | 12 Des 2026 | **Sinkronisasi Figma UI v2.0, Hardening Keamanan & Evaluasi Akurasi TA** | Menambahkan alur Lupa/Reset Password 3 langkah + pencabutan sesi (`token_version`), hashing OTP + `purpose`/`is_used`, validasi ketat URL berbasis `new URL()`, kuota WIB (`Asia/Jakarta`) & batas 1 sesi aktif, TTL token sesi 10 menit, aturan anti-*false positive* DAST (SPA Soft-200, Contextual Shannon Entropy, HSTS/Cookie `Secure` berstatus `INFO` di HTTP lokal, deduplikasi penalti skor), migrasi ke `@google/genai` dengan multi-model free-tier fallback di `.env`, serta Modul Panel Admin & Uji Akurasi (*Precision, Recall, F1-Score, Ekspor CSV*). |
+| `v3.0` | 17 Des 2026 | **Upgrade Dual-Mode Hybrid DAST + Local SAST (White-Box) & Docker Compose** | Menambahkan dukungan **Dual-Mode** opsional: **Pure DAST (URL saja)** dan **Hybrid DAST + Local SAST (URL + Path Folder Proyek Lokal)** di dalam `vibesec-agent` (Zero-Upload Privacy, Smart Exclusion `node_modules`/`vendor`/`.git`, AST `@babel/parser` + Regex PHP/Laravel/.env + Shannon Entropy, Code Slicer $\pm 5$ baris tersensor, Route Extractor, dan AI Fix Prompt spesifik file + nomor baris). Turut mempaketkan `vibesec-db`, `vibesec-server`, dan `vibesec-web` (Nginx) dalam `docker-compose.yml`. |
 
 ---
 

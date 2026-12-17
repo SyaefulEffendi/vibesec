@@ -195,6 +195,85 @@ export const OWASP_FALLBACK_DICTIONARY = {
     ai_fix_prompt:
       'Perbaiki form login/registrasi: pastikan input password memakai type="password" dan atribut autocomplete="current-password" (atau "new-password" pada form pendaftaran/reset).',
   },
+
+  // === LOCAL SAST (WHITE-BOX CODE ANALYSIS — Hybrid Mode v3.0.0) ===
+  'SAST_A01_CORS_WILDCARD:PERINGATAN': {
+    plain_explanation:
+      'Kode server mengonfigurasi CORS secara bebas (origin "*" atau memantulkan req.headers.origin) bersama kredensial aktif. Situs asing bisa mengakses API atas nama pengguna yang sedang login.',
+    recommendation:
+      '1. Ganti konfigurasi origin wildcard/refleksi bebas dengan whitelist dari process.env.CLIENT_ORIGIN. 2. Hanya izinkan credentials: true untuk origin terpercaya.',
+    ai_fix_prompt:
+      'Perbaiki konfigurasi CORS pada file dan baris yang terdeteksi SAST: ganti origin "*" atau refleksi req.headers.origin bebas dengan daftar whitelist eksplisit dari environment variable CLIENT_ORIGIN. Tunjukkan diff perubahannya.',
+  },
+  'SAST_A02_HARDCODED_SECRET:PERINGATAN': {
+    plain_explanation:
+      'Ditemukan API Key, token rahasia, atau password yang ditulis langsung (hardcoded) di dalam kode sumber proyek. Jika kode didorong ke GitHub atau dibundel ke frontend, kunci rahasia langsung bocor.',
+    recommendation:
+      '1. Pindahkan kunci rahasia tersebut ke file .env (dan pastikan .env masuk .gitignore). 2. Baca kunci via process.env / env(). 3. Segera rotasi kunci yang sudah telanjur tertulis di kode.',
+    ai_fix_prompt:
+      'Hapus secret/API key yang hardcoded pada file dan baris yang terdeteksi SAST. Ganti dengan pembacaan environment variable dari .env, tambahkan nama variabelnya ke .env.example tanpa nilai asli, dan tunjukkan diff-nya.',
+  },
+  'SAST_A02_HARDCODED_SECRET:LULUS': {
+    plain_explanation:
+      'Pemindaian statis (Local SAST) tidak menemukan hardcoded API Key maupun string rahasia berentropi tinggi pada kode sumber proyek.',
+    recommendation:
+      'Pertahankan penyimpanan seluruh kredensial di file .env yang diabaikan oleh .gitignore.',
+    ai_fix_prompt: null,
+  },
+  'SAST_A03_XSS_DANGEROUS_SINK:PERINGATAN': {
+    plain_explanation:
+      'Kode menggunakan sink HTML mentah (seperti dangerouslySetInnerHTML, innerHTML, v-html, atau {!! ... !!}) yang langsung menyisipkan teks sebagai HTML tanpa penyaringan, membuka celah Cross-Site Scripting (XSS).',
+    recommendation:
+      '1. Ganti dangerouslySetInnerHTML / innerHTML dengan render teks biasa ({variabel} di React atau textContent). 2. Jika wajib merender HTML, sanitasi lebih dulu dengan DOMPurify.',
+    ai_fix_prompt:
+      'Perbaiki potensi XSS pada file dan baris yang terdeteksi SAST: hapus penggunaan dangerouslySetInnerHTML / innerHTML / v-html untuk data dinamis dan ganti dengan rendering teks aman yang otomatis di-escape (atau sanitasi DOMPurify bila HTML memang diperlukan). Tunjukkan diff-nya.',
+  },
+  'SAST_A03_XSS_DANGEROUS_SINK:LULUS': {
+    plain_explanation:
+      'Tidak ditemukan penggunaan sink HTML berbahaya tanpa sanitasi (dangerouslySetInnerHTML, innerHTML, v-html) pada kode sumber yang dipindai.',
+    recommendation:
+      'Terus gunakan auto-escaping bawaan framework (JSX / Blade {{ }}) untuk seluruh output dinamis.',
+    ai_fix_prompt: null,
+  },
+  'SAST_A03_RAW_SQL_CONCAT:PERINGATAN': {
+    plain_explanation:
+      'Kueri SQL pada kode sumber menggabungkan variabel input langsung ke dalam string SQL menggunakan template literal atau operator "+". Pola ini sangat rentan terhadap SQL Injection.',
+    recommendation:
+      '1. Ubah kueri string mentah menjadi Parameterized Query / Prepared Statements (tanda ? atau $1). 2. Atau gunakan metode aman ORM seperti Prisma/Eloquent tanpa raw string interpolation.',
+    ai_fix_prompt:
+      'Perbaiki potensi SQL Injection pada file dan baris yang terdeteksi SAST: ubah kueri SQL yang menggabungkan variabel string langsung menjadi parameterized query / prepared statement atau metode ORM yang aman tanpa mengubah fungsionalitas lain. Tunjukkan diff-nya.',
+  },
+  'SAST_A03_RAW_SQL_CONCAT:LULUS': {
+    plain_explanation:
+      'Pemindaian AST/kode tidak menemukan pola concatenasi variabel langsung ke dalam raw SQL query.',
+    recommendation:
+      'Pertahankan penggunaan parameterized query dan ORM pada seluruh akses database.',
+    ai_fix_prompt: null,
+  },
+  'SAST_A03_CODE_EXEC_SINK:PERINGATAN': {
+    plain_explanation:
+      'Kode memanggil fungsi eksekusi dinamis berbahaya seperti eval(), new Function(), atau child_process.exec() dengan input variabel. Jika input bisa dikontrol pengguna, penyerang dapat menjalankan perintah sistem (RCE).',
+    recommendation:
+      '1. Hapus penggunaan eval() / new Function() dan ganti dengan JSON.parse() atau logika deterministik. 2. Gunakan execFile() dengan argumen array terpisah bila memanggil perintah OS.',
+    ai_fix_prompt:
+      'Hapus penggunaan fungsi eksekusi berbahaya (eval / new Function / exec dengan string interpolasi) pada file dan baris yang terdeteksi SAST, lalu ganti dengan alternatif aman tanpa mengubah logika fitur. Tunjukkan diff-nya.',
+  },
+  'SAST_A05_DEBUG_MISCONFIG:PERINGATAN': {
+    plain_explanation:
+      'Konfigurasi debug produksi aktif (misalnya APP_DEBUG=true atau eksposur error mentah) terdeteksi di file proyek. Saat aplikasi tayang, mode debug dapat membocorkan kredensial dan struktur internal.',
+    recommendation:
+      '1. Set APP_DEBUG=false untuk lingkungan produksi. 2. Pastikan file .env tidak pernah masuk ke repositori publik.',
+    ai_fix_prompt:
+      'Amankan konfigurasi debug pada file dan baris yang terdeteksi SAST: nonaktifkan mode debug untuk lingkungan produksi dan pastikan detail stack trace tidak dikirim ke respons klien. Tunjukkan diff-nya.',
+  },
+  'SAST_A07_INSECURE_COOKIE_CODE:PERINGATAN': {
+    plain_explanation:
+      'Kode pengaturan cookie sesi di server secara eksplisit mematikan HttpOnly (httpOnly: false) atau mengatur Set-Cookie tanpa atribut keamanan HttpOnly & SameSite.',
+    recommendation:
+      '1. Set httpOnly: true dan sameSite: "lax" (atau "strict") pada konfigurasi cookie/session. 2. Aktifkan secure: process.env.NODE_ENV === "production".',
+    ai_fix_prompt:
+      'Perbaiki konfigurasi cookie sesi pada file dan baris yang terdeteksi SAST: aktifkan HttpOnly dan SameSite=Lax (serta Secure saat NODE_ENV=production) agar cookie sesi terlindungi dari XSS dan CSRF. Tunjukkan diff-nya.',
+  },
 };
 
 export function getFallbackRemediation(ruleCode, statusBadge) {
