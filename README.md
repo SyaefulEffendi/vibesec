@@ -1,8 +1,11 @@
-# VibeSec (`vibesec.id`)
+# VibeSec (`vibesec.id`) — `v3.0.0`
 
-**Sistem Audit Keamanan Aplikasi Web Lokal Hasil AI-Assisted Coding Menggunakan Metode Dynamic Application Security Testing (DAST) Berbasis OWASP Top 10**
+**Sistem Audit Keamanan Aplikasi Web Lokal Hasil AI-Assisted Coding Menggunakan Metode Dual-Mode Pure DAST & Hybrid (DAST + Local SAST) Berbasis OWASP Top 10**
 
-Proyek Tugas Akhir D3 Teknik Informatika — implementasi lengkap sesuai [prd_vibesec.md](./prd_vibesec.md) (`v2.1.0`) dan [ROADMAP.md](./ROADMAP.md) (**29 / 29 Sesi Selesai — 100%**).
+Proyek Tugas Akhir D3 Teknik Informatika — implementasi lengkap sesuai [prd_vibesec.md](./prd_vibesec.md) (`v3.0.0`) dan [ROADMAP.md](./ROADMAP.md) (**34 / 34 Sesi Selesai — 100%**).
+
+- **Mode 1 — Pure DAST (Black-Box):** cukup masukkan URL `localhost` (tanpa perlu memilih folder kode) untuk menguji runtime browser, API backend multi-port, sesi login manual, dan 5 kategori OWASP Top 10.
+- **Mode 2 — Hybrid (DAST + Local SAST / White-Box):** cukup tambahkan path folder proyek lokal (`--dir`) agar `vibesec-agent` juga memindai kode sumber secara **100% lokal (Zero-Upload Privacy)** memakai AST (`@babel/parser` DFS), Regex multi-stack, dan Shannon Entropy — menghasilkan laporan hingga ke **nama file, nomor baris, dan potongan ±4 baris tersensor** untuk AI Fix Prompt ultra-presisi!
 
 ---
 
@@ -10,10 +13,11 @@ Proyek Tugas Akhir D3 Teknik Informatika — implementasi lengkap sesuai [prd_vi
 
 Pengujian otomatis End-to-End dilakukan pada `vulnerable-test-app` (`http://localhost:3000` + `http://127.0.0.1:5000`) terhadap **10 skenario Ground Truth** (`accuracy_ground_truths`):
 
-| Skenario Uji | Durasi Total | Skor (Grade) | TP / FP / FN | Precision | Recall | F1-Score |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **BEFORE (Rentan + Live Gemini `gemini-3.5-flash-lite`)** | **32 detik** ($\le 60$ dtk) | **0 / 100 (F)** | **10 / 0 / 0** | **100.0%** | **100.0%** | **100.0%** |
-| **AFTER (`SECURE_MODE=true`)** | **21 detik** ($\le 60$ dtk) | **100 / 100 (A)** | **0 Peringatan** | — | — | — |
+| Skenario Uji | Durasi Total | Skor (Grade) | TP / FP / FN (DAST) | Precision | Recall | F1-Score | Local SAST |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **BEFORE Pure DAST (Rentan + Live Gemini)** | **32 detik** ($\le 60$ dtk) | **0 / 100 (F)** | **10 / 0 / 0** | **100.0%** | **100.0%** | **100.0%** | — |
+| **BEFORE Hybrid DAST + Local SAST (Docker v3.0.0)** | **18 detik** ($\le 60$ dtk) | **0 / 100 (F)** | **0 FP** | **100.0%** | — | — | **5 file (`538 ms`), 4 Peringatan + 1 Lulus** |
+| **AFTER (`SECURE_MODE=true`)** | **21 detik** ($\le 60$ dtk) | **100 / 100 (A)** | **0 Peringatan** | — | — | — | — |
 
 - **Rumus Skor (`scoreCalculator.js`):** `Skor = max(0, 100 − ΣW)` dengan deduplikasi per `(rule_code, target_origin)` — bobot: `CRITICAL = −25`, `HIGH = −15`, `MEDIUM = −7`, `INFO / LULUS = 0`.
 - **Rentang Grade:** `A (90–100)`, `B (80–89)`, `C (70–79)`, `D (60–69)`, `E (40–59)`, `F (0–39)`.
@@ -26,18 +30,18 @@ Pengujian otomatis End-to-End dilakukan pada `vulnerable-test-app` (`http://loca
 | :--- | :--- | :--- |
 | `vibesec-web/` | React 19, Vite 6, Tailwind CSS v4, Lucide, Recharts, Socket.io Client | Landing Page, Auth OTP 3 Langkah & Lupa Password, Dashboard, Quick Scan Setup, Live Scan Monitor, Audit Report & `AiPromptModal`, Riwayat Proyek, Before vs After, Referensi OWASP, Pengaturan, Panel Admin (`Precision/Recall/F1` + CSV) |
 | `vibesec-server/` | Node.js, Express 5, Socket.io, Helmet, Prisma 6, MySQL 8.x, `@google/genai`, Nodemailer | REST API, JWT + `token_version` Session Revocation, Kuota Harian WIB (`00:00 WIB`), Isolated WebSocket Rooms, Scoring Engine, Single-Batch Gemini Remediation + `remediation_caches` + Fallback Kamus Lokal, Admin Accuracy & CSV Export |
-| `vibesec-agent/` | Node.js CLI, Playwright (Chrome/Edge auto-fallback), Socket.io Client, Chalk, Ora | Local DAST Agent: Origin Guard ketat, Dual-Stack Port Probe, Visual Bounding Box Acid Lime + Jeda Login Manual 3-jalur, BFS Pre-Auth (`d <= 2`), DOM Diffing Post-Auth + Auto-Hover + Action Blacklist, Backend Port Sniffer, & 5 Modul OWASP Top 10 |
+| `vibesec-agent/` | Node.js CLI, Playwright, `@babel/parser`, `fast-glob`, `ignore`, Socket.io Client, Chalk, Ora | Local Hybrid Agent: Origin Guard ketat, Dual-Stack Port Probe, Visual Bounding Box + Jeda Login Manual, BFS + DOM Diffing + Auto-Hover + Action Blacklist, Backend Port Sniffer, 5 Modul OWASP DAST, & **Mesin Local SAST Zero-Upload (`--dir`)** |
 | `vulnerable-test-app/` | React (`:3000`) + Express (`:5000`, bound `127.0.0.1`) | Aplikasi uji terkontrol **TugasKu** dengan sakelar `SECURE_MODE=true` / `VITE_SECURE_MODE=true` untuk evaluasi akurasi & demo sidang **Before vs After** |
 
 ---
 
-## 5 Kategori OWASP Top 10 (Pure DAST Runtime)
+## 5 Kategori OWASP Top 10 (Dual-Mode: Pure DAST + Local SAST)
 
-1. **A01 — Broken Access Control:** Unauthenticated Forced Browsing via konteks Incognito (anti-SPA Soft-200) & replay API privat + Audit CORS (refleksi origin asing / wildcard + credentials).
-2. **A02 — Cryptographic Failures & Client Secret Exposure:** Deteksi prefix API Key + **Contextual Shannon Entropy ($H(X) > 4.5$)** pada bundel JS & `localStorage`/`sessionStorage` (dengan **sensor karakter tengah wajib**), deteksi secret di query URL, serta audit HSTS (`INFO` pada `http://localhost`).
-3. **A03 — Injection:** Safe Reflected/DOM XSS probing memakai canary HTML inert tanpa skrip eksekusi (`"><vibesec-xss-test data-id="1">`) pada form & `location.hash`, serta Error-Based SQL/NoSQL check (menyadap Network JSON & DOM HTML).
-4. **A05 — Security Misconfiguration:** Audit 4 HTTP Security Headers (`CSP`, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`), Active File Probing anti-SPA Soft-200 (`/.env`, `/.env.local`, `/.git/config`, `/backup.sql`, `/phpinfo.php`, `/swagger.json`), Directory Listing, dan Verbose Stack Trace.
-5. **A07 — Identification & Authentication Failures:** Audit flag Cookie sesi (`HttpOnly`, `SameSite` -> `PERINGATAN`; `Secure` lokal -> `INFO`), Auth Form Hygiene, dan Controlled Login Rate-Limit Check.
+1. **A01 — Broken Access Control:** Unauthenticated Forced Browsing via konteks Incognito (anti-SPA Soft-200) & replay API privat + Audit CORS (runtime & SAST AST `SAST_A01_CORS_WILDCARD`).
+2. **A02 — Cryptographic Failures & Client Secret Exposure:** Deteksi prefix API Key + **Contextual Shannon Entropy ($H(X) > 4.5$)** pada bundel JS, `localStorage`/`sessionStorage`, maupun kode sumber lokal (`SAST_A02_HARDCODED_SECRET`) dengan **sensor karakter tengah wajib**, deteksi secret di query URL, serta audit HSTS (`INFO` pada `http://localhost`).
+3. **A03 — Injection:** Safe Reflected/DOM XSS probing memakai canary HTML inert (`"><vibesec-xss-test data-id="1">`), Error-Based SQL/NoSQL check, serta analisis AST SAST untuk sink berbahaya (`dangerouslySetInnerHTML`, `innerHTML`, `v-html`, Raw SQL concatenation, `eval`/`exec`).
+4. **A05 — Security Misconfiguration:** Audit 4 HTTP Security Headers, Active File Probing anti-SPA Soft-200 (`/.env`, `/.git/config`, dll.), Directory Listing, Verbose Stack Trace, serta deteksi SAST `APP_DEBUG=true` / `DEBUG=True`.
+5. **A07 — Identification & Authentication Failures:** Audit flag Cookie sesi (`HttpOnly`, `SameSite`, `Secure` lokal=`INFO` baik di runtime maupun kode `Set-Cookie`/`res.cookie`), Auth Form Hygiene, & Controlled Login Rate-Limit Check.
 
 ---
 
@@ -89,12 +93,16 @@ npm run dev:web
    npm run dev:test-fe
    ```
 2. Masuk ke Dashboard VibeSec (`http://localhost:5173`) menggunakan akun Admin (`admin@vibesec.id`) atau akun user terdaftar.
-3. Buat **Audit DAST Baru** dengan nama proyek `TugasKu` dan target `http://localhost:3000`.
+3. Buat **Audit Baru** dengan nama proyek `TugasKu` dan target `http://localhost:3000`. Pilih **Pure DAST (Black-Box)** atau aktifkan **Hybrid (DAST + Local SAST)** dengan path folder `./vulnerable-test-app`.
 4. Jalankan perintah agent yang tampil di layar pada Terminal 5 (di folder root `vibesec`):
    ```bash
+   # Pure DAST:
    npm run agent -- --token VS-XXXX-XXXX
+
+   # Atau Hybrid (DAST + Local SAST Zero-Upload):
+   npm run agent -- --token VS-XXXX-XXXX --dir "./vulnerable-test-app"
    ```
-5. Saat jendela Chromium menampilkan banner hijau **Jeda Login Manual**, login di halaman TugasKu menggunakan akun demo `budi@kampus.ac.id` / `Mahasiswa2026`, lalu klik **Lanjutkan Pemeriksaan Fase 2**.
+5. Saat jendela Chromium menampilkan banner hijau **Jeda Login Manual**, login di halaman TugasKu menggunakan akun demo `budi@kampus.ac.id` / `Mahasiswa2026`, lalu klik **Lanjutkan Pemeriksaan**.
 6. Setelah selesai (~25–35 detik), tunjukkan **Laporan Audit (Skor 0/100 Grade F)**, **Penjelasan Gemini AI**, dan **Salin Prompt Perbaikan AI (1-Click)**.
 7. **Uji Mode AFTER (Sesudah Diperbaiki):** hentikan Terminal 3 & 4, lalu jalankan ulang dalam mode aman (PowerShell):
    ```powershell
@@ -150,6 +158,7 @@ Buka **`http://localhost:8080`** di browser! Saat membuat sesi scan, perintah ag
 
 ## Prinsip Etika & Keamanan
 - VibeSec **secara mutlak hanya mengizinkan target `localhost`, `127.0.0.1`, atau `[::1]`** (Origin Guard aktif di Frontend, Backend, dan Local Agent + Playwright route lock).
-- Seluruh API Key / Secret yang terdeteksi di sisi browser target **selalu disensor** (`AIzaSyD...xYz9`) sebelum dikirim melalui WebSocket.
+- **Zero-Upload Local SAST Privacy:** Analisis kode sumber (AST + Regex + Entropy) berjalan 100% lokal di mesin pengguna (`node_modules`, `vendor`, `.git`, `dist`, `build`, dan file biner dilewati otomatis). Tidak pernah meng-upload seluruh file proyek ke server atau LLM — hanya potongan **±4 baris kode** yang sudah disensor.
+- Seluruh API Key / Secret yang terdeteksi di sisi browser maupun kode sumber **selalu disensor** (`AIzaSyD...xYz9`) sebelum dikirim melalui WebSocket.
 - **Action Blacklist** melindungi elemen destruktif (`logout`, `keluar`, `delete`, `hapus`, `remove`, `destroy`, `reset`) agar tidak pernah diklik saat pemindaian.
-- Kunci `GEMINI_API_KEY`, `JWT_SECRET`, dan kredensial SMTP hanya disimpan di sisi Backend Server (`.env` masuk `.gitignore`).
+- Kunci `GEMINI_API_KEY`, `JWT_SECRET`, dan kredensial SMTP hanya disimpan di sisi Backend Server (`.env` dan `.env.docker` masuk `.gitignore`).

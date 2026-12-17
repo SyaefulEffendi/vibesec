@@ -22,6 +22,7 @@ const CORS_ORIGIN_OPTION =
   ALLOWED_CLIENT_ORIGINS.length === 1 ? ALLOWED_CLIENT_ORIGINS[0] : ALLOWED_CLIENT_ORIGINS;
 
 const app = express();
+app.set('trust proxy', 1);
 const server = http.createServer(app);
 
 const io = new SocketIOServer(server, {
@@ -59,7 +60,7 @@ app.get('/api/health', async (_req, res) => {
     message: 'VibeSec Server aktif.',
     data: {
       service: 'vibesec-server',
-      version: '2.1.0',
+      version: '3.0.0',
       database: dbStatus,
       geminiConfigured: isGeminiConfigured(),
       geminiModelChain: getGeminiModelChain(),

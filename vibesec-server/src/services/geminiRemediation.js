@@ -81,23 +81,47 @@ async function callGeminiSingleBatch(batchInputs, projectContext = {}) {
     })),
   };
 
+  const perModelTimeoutMs = Math.max(5000, Number(process.env.GEMINI_TIMEOUT_MS || 18_000));
+  const totalBudgetMs = Math.max(perModelTimeoutMs, Number(process.env.GEMINI_TOTAL_BUDGET_MS || 32_000));
+  const chainStartedAt = Date.now();
   let lastError = 'Unknown Gemini error';
 
   for (const model of models) {
+    const remainingBudget = totalBudgetMs - (Date.now() - chainStartedAt);
+    if (remainingBudget < 3000) {
+      lastError = `${lastError} (batas waktu total Gemini tercapai)`;
+      break;
+    }
+
+    const timeoutMs = Math.min(perModelTimeoutMs, remainingBudget);
+    const controller = new AbortController();
+    let timer = null;
+
     try {
       const startedAt = Date.now();
-      const response = await ai.models.generateContent({
-        model,
-        contents: `Susun penjelasan bahasa awam, rekomendasi perbaikan, dan ai_fix_prompt untuk daftar temuan Hybrid DAST/SAST berikut:\n${JSON.stringify(
-          promptPayload
-        )}`,
-        config: {
-          systemInstruction: SYSTEM_INSTRUCTION,
-          responseMimeType: 'application/json',
-          responseJsonSchema: BATCH_RESPONSE_JSON_SCHEMA,
-          temperature: 0.25,
-        },
-      });
+      const response = await Promise.race([
+        ai.models.generateContent({
+          model,
+          contents: `Susun penjelasan bahasa awam, rekomendasi perbaikan, dan ai_fix_prompt untuk daftar temuan Hybrid DAST/SAST berikut:\n${JSON.stringify(
+            promptPayload
+          )}`,
+          config: {
+            systemInstruction: SYSTEM_INSTRUCTION,
+            responseMimeType: 'application/json',
+            responseJsonSchema: BATCH_RESPONSE_JSON_SCHEMA,
+            temperature: 0.25,
+            abortSignal: controller.signal,
+          },
+        }),
+        new Promise((_, reject) => {
+          timer = setTimeout(() => {
+            controller.abort();
+            reject(new Error(`Timeout setelah ${Math.round(timeoutMs / 1000)} detik`));
+          }, timeoutMs);
+        }),
+      ]);
+
+      clearTimeout(timer);
 
       const rawText = (response?.text || '').trim();
       if (!rawText) {
@@ -135,9 +159,10 @@ async function callGeminiSingleBatch(batchInputs, projectContext = {}) {
         reason: null,
       };
     } catch (err) {
+      if (timer) clearTimeout(timer);
       const msg = err?.message || String(err);
       lastError = `${model}: ${msg}`;
-      // Lanjut ke model berikutnya dalam rantai free-tier jika 429 / 503 / 404 / error sementara
+      // Lanjut ke model berikutnya dalam rantai free-tier jika 429 / 503 / 404 / timeout
       console.warn(`[geminiRemediation] Model ${model} gagal, mencoba fallback berikutnya:`, msg.slice(0, 180));
     }
   }

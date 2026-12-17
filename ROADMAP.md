@@ -1,16 +1,16 @@
-# Roadmap Pengembangan Harian VibeSec (29 Sesi Mikro)
+# Roadmap Pengembangan VibeSec (v3.0.0 — 34 Sesi Mikro)
 
 Panduan pengerjaan bertahap (**1 halaman atau 1 modul fitur per sesi**) untuk menjaga kualitas implementasi Tugas Akhir, kemiripan desain Figma `VibeSec UI v2.0`, dan riwayat commit GitHub yang rapi.
 
-> Acuan spesifikasi: [prd_vibesec.md](./prd_vibesec.md) (`v2.1.0`)
+> Acuan spesifikasi: [prd_vibesec.md](./prd_vibesec.md) (`v3.0.0` — Dual-Mode Pure DAST & Hybrid DAST + Local SAST)
 
 ## Ringkasan Progres Saat Ini
 
 | Metrik | Status |
 | :--- | :--- |
-| **Total Progres** | **29 / 29 Sesi Selesai (100% ✅ SELESAI)** |
-| **Terakhir Selesai** | **Fase G (Sesi 28–29)** — Panel Admin (`Figma 19`), Monitoring Kuota & Cache Gemini, Kalkulasi Otomatis **Precision 100% / Recall 100% / F1-Score 100%** + Ekspor CSV Lampiran Bab 4, Grand E2E Live Gemini (`32 dtk`), & Finalisasi `README.md` Siap Sidang & VPS |
-| **Target Berikutnya** | **Proyek Selesai 100% — Siap Demo Sidang TA & Deployment VPS!** |
+| **Total Progres** | **34 / 34 Sesi Selesai (100% ✅ SELESAI)** |
+| **Terakhir Selesai** | **Fase H (Sesi 30–34, `v3.0.0`)** — Upgrade **Dual-Mode Hybrid (DAST + Local SAST Zero-Upload)** (AST DFS + Regex + Shannon Entropy + Code Slicing ±4 baris tersensor), Gemini Code-Aware + Timeout Guard, UI Hybrid + Pembersihan Istilah Internal, Stack Docker Compose v3.0.0, & Uji E2E Hybrid (`18 dtk`, 0 kebocoran secret, 0 FP di Panel Admin) |
+| **Target Berikutnya** | **Proyek `v3.0.0` Selesai 100% — Siap Demo Sidang TA & Deployment VPS Kampus (`vibesec.tifpsdku.com`)!** |
 
 | Fase | Progres | Status |
 | :--- | :---: | :--- |
@@ -20,7 +20,8 @@ Panduan pengerjaan bertahap (**1 halaman atau 1 modul fitur per sesi**) untuk me
 | **Fase D — Target Uji Terkontrol & Core Local DAST Agent** | 4 / 4 | ✅ SELESAI |
 | **Fase E — 5 Modul Aturan OWASP Top 10 di `vibesec-agent`** | 5 / 5 | ✅ SELESAI |
 | **Fase F — Scoring, Gemini AI Remediation, Laporan & Before-After** | 4 / 4 | ✅ SELESAI |
-| **Fase G — Panel Admin, Uji Akurasi TA & Siap Sidang** | 2 / 2 | ✅ SELESAI |
+| **Fase G — Panel Admin, Uji Akurasi TA & Docker Compose** | 2 / 2 | ✅ SELESAI |
+| **Fase H — Upgrade Dual-Mode Hybrid (DAST + Local SAST) `v3.0.0`** | 5 / 5 | ✅ SELESAI |
 
 **Keterangan Label:** `✅ SELESAI` = sudah dikerjakan & di-push ke GitHub · `🔄 SEDANG DIKERJAKAN` = sedang berlangsung · `⏳ BELUM` = belum dikerjakan.
 
@@ -65,6 +66,13 @@ Panduan pengerjaan bertahap (**1 halaman atau 1 modul fitur per sesi**) untuk me
 - [x] `✅ SELESAI` **Sesi 26:** Frontend halaman **Riwayat Proyek (`Figma 17`)** & **Before vs After Comparison Sidang TA (`Figma 06`)**.
 - [x] `✅ SELESAI` **Sesi 27:** Frontend halaman **Referensi OWASP Top 10** & **Pengaturan Akun / Keamanan Sesi**.
 
-## Fase G — Panel Admin, Uji Akurasi TA & Siap Sidang
+## Fase G — Panel Admin, Uji Akurasi TA & Docker Compose
 - [x] `✅ SELESAI` **Sesi 28:** Backend & Frontend **Panel Admin (`Figma 19`)** — monitoring pengguna/kuota/cache-hit Gemini, kalkulasi **Precision / Recall / F1-Score**, dan **Ekspor CSV** lampiran Bab 4 TA.
-- [x] `✅ SELESAI` **Sesi 29:** Uji End-to-End (Black-Box, performa <= 60 detik, skenario demo *Before vs After*) & finalisasi `README.md` siap sidang TA.
+- [x] `✅ SELESAI` **Sesi 29:** Uji End-to-End (Black-Box, performa <= 60 detik, skenario demo *Before vs After*), kontainerisasi **Docker Compose** (MySQL 8.4 + Express/Socket.io + Nginx SPA/WS Proxy), & finalisasi `README.md`.
+
+## Fase H — Upgrade Dual-Mode Hybrid (DAST + Local SAST Zero-Upload) `v3.0.0`
+- [x] `✅ SELESAI` **Sesi 30 (H1):** Upgrade `prd_vibesec.md` ke `v3.0.0`, tambah enum & kolom Hybrid (`ScanMode`, `DetectionSource`, `SCANNING_SAST`, `local_folder_path`, `detected_stack`, `file_path`, `line_number`, `code_snippet`) + migrasi Prisma & 10 template fallback SAST di `owaspFallbackDictionary.js`.
+- [x] `✅ SELESAI` **Sesi 31 (H2):** Bangun mesin **Local SAST** di `vibesec-agent/src/sast/` (`folderValidator.js` anti-`node_modules`/`.git`/`vendor`, `codeSlicer.js` ±4 baris tersensor, `routeExtractor.js`, `secretScanner.js` Shannon Entropy, `astScanner.js` `@babel/parser` DFS + Regex multi-stack) & flag CLI `--dir`.
+- [x] `✅ SELESAI` **Sesi 32 (H3):** Upgrade `vibesec-server` (`scanSocket.js`, `scanController.js`, `projectController.js`, `quotaMiddleware.js`, `scoreCalculator.js`, `geminiRemediation.js` code-aware + timeout guard, `adminController.js` pemisahan evaluasi DAST vs SAST, serta `trust proxy` untuk Nginx).
+- [x] `✅ SELESAI` **Sesi 33 (H4):** Upgrade `vibesec-web` — pemilih Dual-Mode (**Pure DAST** vs **Hybrid DAST + Local SAST**), input path folder lokal + hint Zero-Upload Privacy, tahap `SCANNING_SAST` di Live Scan Monitor, filter & badge `DAST`/`SAST` + `CodeSnippetBlock` di Audit Report & `AiPromptModal`, serta pembersihan istilah internal (`Fase 2`, `FR-*`) dari antarmuka publik.
+- [x] `✅ SELESAI` **Sesi 34 (H5):** Rebuild stack Docker `v3.0.0`, uji End-to-End Hybrid nyata terhadap `vulnerable-test-app` via Nginx Docker (`18 dtk`, 5 file SAST dipindai dalam `538 ms`, 0 kebocoran secret mentah, 0 FP di Panel Admin), & pembaruan dokumentasi final.
