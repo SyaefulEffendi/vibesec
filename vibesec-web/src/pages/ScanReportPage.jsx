@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowUpRight,
   Check,
+  Code2,
   Download,
   Maximize2,
   XCircle,
@@ -10,6 +11,7 @@ import {
 } from 'lucide-react';
 import { AppShell } from '../components/layout/AppShell';
 import { AiPromptModal, copyTextSafely } from '../components/report/AiPromptModal';
+import { CodeSnippetBlock } from '../components/report/CodeSnippetBlock';
 import { FallbackNoticeCard } from '../components/report/ScanEndStateCards';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
@@ -95,6 +97,7 @@ export default function ScanReportPage() {
   const [data, setData] = useState(null);
 
   const [statusFilter, setStatusFilter] = useState('ALL');
+  const [sourceFilter, setSourceFilter] = useState('ALL');
   const [categoryFilter, setCategoryFilter] = useState('ALL');
   const [sortBy, setSortBy] = useState('severity');
   const [selectedFindingId, setSelectedFindingId] = useState(null);
@@ -134,10 +137,19 @@ export default function ScanReportPage() {
   }, [id]);
 
   const findings = useMemo(() => data?.findings || [], [data]);
+  const sastFindingsCount = useMemo(
+    () => findings.filter((f) => f.detection_source === 'SAST').length,
+    [findings]
+  );
+  const dastFindingsCount = findings.length - sastFindingsCount;
 
   const filteredFindings = useMemo(() => {
     const list = findings.filter((f) => {
       if (statusFilter !== 'ALL' && f.status_badge !== statusFilter) return false;
+      if (sourceFilter !== 'ALL') {
+        const src = f.detection_source === 'SAST' ? 'SAST' : 'DAST';
+        if (src !== sourceFilter) return false;
+      }
       if (categoryFilter !== 'ALL' && owaspShort(f.owasp_category) !== categoryFilter) return false;
       return true;
     });
@@ -153,7 +165,7 @@ export default function ScanReportPage() {
       if (stDiff !== 0) return stDiff;
       return (SEVERITY_ORDER[a.severity] ?? 9) - (SEVERITY_ORDER[b.severity] ?? 9);
     });
-  }, [findings, statusFilter, categoryFilter, sortBy]);
+  }, [findings, statusFilter, sourceFilter, categoryFilter, sortBy]);
 
   const activeFinding = useMemo(() => {
     return (
@@ -243,6 +255,8 @@ export default function ScanReportPage() {
   const pCount = session.passCount || 0;
   const ratioTotal = Math.max(1, wCount + iCount + pCount);
 
+  const isHybridReport =
+    session.scanMode === 'HYBRID_DAST_SAST' || sastFindingsCount > 0;
   const isFallbackReport = session.llmSource === 'FALLBACK' || (session.fallbackCount || 0) > 0;
   const recSteps = splitRecommendationSteps(activeFinding?.recommendation || '');
 
@@ -261,12 +275,26 @@ export default function ScanReportPage() {
               <span className="mx-2">/</span>
               <span>Scan #{session.scanNumber}</span>
             </nav>
-            <h1 className="text-[28px] font-bold leading-tight tracking-[-0.02em] text-[#191A23] sm:text-[32px]">
-              Laporan Audit Keamanan DAST
-            </h1>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="text-[28px] font-bold leading-tight tracking-[-0.02em] text-[#191A23] sm:text-[32px]">
+                {isHybridReport
+                  ? 'Laporan Audit Hybrid (DAST + SAST)'
+                  : 'Laporan Audit Keamanan DAST'}
+              </h1>
+              <span
+                className={`rounded-[6px] border-[1.5px] border-[#191A23] px-2.5 py-1 font-mono text-[11px] font-bold ${
+                  isHybridReport ? 'bg-[#6C5CE7] text-white' : 'bg-[#B9FF66] text-[#191A23]'
+                }`}
+              >
+                {isHybridReport ? 'HYBRID · DAST + SAST' : 'PURE DAST'}
+              </span>
+            </div>
             <p className="font-mono text-[12px] text-[#5C5E6B]">
               {formatWibDateTime(session.completedAt || session.startedAt)}, session{' '}
-              {session.sessionToken}, OWASP Top 10 (2021) runtime
+              {session.sessionToken}, OWASP Top 10 (2021)
+              {isHybridReport && session.sastFilesScanned
+                ? ` · ${session.sastFilesScanned} file SAST dipindai lokal`
+                : ' runtime'}
             </p>
           </div>
 
@@ -284,6 +312,8 @@ export default function ScanReportPage() {
                   state: {
                     presetName: project.projectName,
                     presetHostPort: extractHostPort(project.targetUrl),
+                    presetScanMode: isHybridReport ? 'HYBRID_DAST_SAST' : 'DAST_ONLY',
+                    presetLocalFolderPath: project.localFolderPath || '',
                   },
                 })
               }
@@ -343,11 +373,15 @@ export default function ScanReportPage() {
                 aria-hidden="true"
               />
               <div className="font-mono leading-tight">
-                <p className="text-[10.5px] font-bold">VERIFIED DAST SCAN</p>
+                <p className="text-[10.5px] font-bold">
+                  {isHybridReport ? 'VERIFIED HYBRID SCAN' : 'VERIFIED DAST SCAN'}
+                </p>
                 <p className="text-[9.5px] text-[#5C5E6B]">
                   {session.sessionToken}, {formatStampDate(session.completedAt || session.startedAt)}
                 </p>
-                <p className="text-[9.5px] font-semibold text-[#191A23]">localhost-only ✓</p>
+                <p className="text-[9.5px] font-semibold text-[#191A23]">
+                  {isHybridReport ? 'localhost + zero-upload ✓' : 'localhost-only ✓'}
+                </p>
               </div>
             </div>
           </div>
@@ -437,8 +471,19 @@ export default function ScanReportPage() {
               </div>
               <div className="flex items-center justify-between gap-2">
                 <dt className="text-[#5C5E6B]">Engine</dt>
-                <dd className="font-medium text-[#191A23]">Chromium, Playwright</dd>
+                <dd className="truncate font-medium text-[#191A23]">
+                  {isHybridReport ? 'Playwright + AST/SAST' : 'Chromium, Playwright'}
+                </dd>
               </div>
+              {isHybridReport && (
+                <div className="flex items-center justify-between gap-2">
+                  <dt className="text-[#5C5E6B]">Local SAST</dt>
+                  <dd className="truncate font-semibold text-[#6C5CE7]">
+                    {session.sastFilesScanned || 0} file
+                    {project.detectedStack ? ` · ${project.detectedStack}` : ''}
+                  </dd>
+                </div>
+              )}
               <div className="flex items-center justify-between gap-2">
                 <dt className="text-[#5C5E6B]">LLM</dt>
                 <dd className="truncate font-medium text-[#191A23]">
@@ -489,6 +534,30 @@ export default function ScanReportPage() {
                 </button>
               );
             })}
+            {sastFindingsCount > 0 && (
+              <div className="flex items-center gap-1 rounded-[10px] border-2 border-[#191A23] bg-white p-0.5">
+                {[
+                  { key: 'ALL', label: 'Semua' },
+                  { key: 'DAST', label: `DAST (${dastFindingsCount})` },
+                  { key: 'SAST', label: `SAST (${sastFindingsCount})` },
+                ].map((src) => (
+                  <button
+                    key={src.key}
+                    type="button"
+                    onClick={() => setSourceFilter(src.key)}
+                    className={`rounded-[7px] px-2.5 py-1 font-mono text-[11px] font-bold cursor-pointer transition-colors ${
+                      sourceFilter === src.key
+                        ? src.key === 'SAST'
+                          ? 'bg-[#6C5CE7] text-white'
+                          : 'bg-[#191A23] text-[#B9FF66]'
+                        : 'text-[#5C5E6B] hover:text-[#191A23]'
+                    }`}
+                  >
+                    {src.label}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -545,6 +614,7 @@ export default function ScanReportPage() {
                   type="button"
                   onClick={() => {
                     setStatusFilter('ALL');
+                    setSourceFilter('ALL');
                     setCategoryFilter('ALL');
                   }}
                   className="mt-3 rounded-[10px] border-2 border-[#191A23] bg-[#B9FF66] px-4 py-2 text-[13px] font-bold text-[#191A23] cursor-pointer"
@@ -577,6 +647,15 @@ export default function ScanReportPage() {
                       <StatusBadge status={item.status_badge} />
                       <OwaspTag category={item.owasp_category} />
                       <span
+                        className={`rounded-[6px] border border-[#191A23] px-2 py-1 font-mono text-[10px] font-bold ${
+                          item.detection_source === 'SAST'
+                            ? 'bg-[#6C5CE7] text-white'
+                            : 'bg-[#191A23] text-[#B9FF66]'
+                        }`}
+                      >
+                        {item.detection_source === 'SAST' ? 'SAST · CODE' : 'DAST'}
+                      </span>
+                      <span
                         className={`rounded-[6px] border border-[#191A23] px-2 py-1 font-mono text-[10.5px] font-bold text-[#191A23] ${
                           item.status_badge === 'LULUS' ? 'bg-[#B9FF66]/35' : 'bg-white'
                         }`}
@@ -594,6 +673,16 @@ export default function ScanReportPage() {
                       {item.check_title}
                     </p>
 
+                    {item.file_path && (
+                      <div className="mt-2 inline-flex max-w-full items-center gap-1.5 rounded-[8px] border border-[#6C5CE7]/40 bg-[#6C5CE7]/10 px-2.5 py-1 font-mono text-[11px] font-semibold text-[#191A23]">
+                        <Code2 className="h-3.5 w-3.5 shrink-0 text-[#6C5CE7]" aria-hidden="true" />
+                        <span className="truncate">
+                          {item.file_path}
+                          {item.line_number ? `:${item.line_number}` : ''}
+                        </span>
+                      </div>
+                    )}
+
                     {(item.evidence_payload || item.technical_detail) && (
                       <div className="mt-2.5 rounded-[10px] border border-[#D9DAE0] bg-[#F6F6F8] px-3 py-2 font-mono text-[11px] leading-relaxed text-[#191A23]">
                         {item.target_url && (
@@ -607,7 +696,9 @@ export default function ScanReportPage() {
 
                     <div className="mt-2.5 flex items-center justify-between gap-2">
                       <span className="truncate font-mono text-[10.5px] text-[#5C5E6B]">
-                        {item.element_selector || item.target_origin || item.rule_code}
+                        {item.file_path
+                          ? `${item.file_path}${item.line_number ? `:${item.line_number}` : ''}`
+                          : item.element_selector || item.target_origin || item.rule_code}
                       </span>
                       <span className="shrink-0 text-[12px] font-semibold text-[#191A23]">
                         Detail →
@@ -646,6 +737,15 @@ export default function ScanReportPage() {
                 <div className="space-y-4 p-5">
                   <div className="flex flex-wrap items-center gap-2">
                     <OwaspTag category={activeFinding.owasp_category} />
+                    <span
+                      className={`rounded-[6px] border border-[#191A23] px-2 py-0.5 font-mono text-[10px] font-bold ${
+                        activeFinding.detection_source === 'SAST'
+                          ? 'bg-[#6C5CE7] text-white'
+                          : 'bg-[#191A23] text-[#B9FF66]'
+                      }`}
+                    >
+                      {activeFinding.detection_source === 'SAST' ? 'SAST · WHITE-BOX' : 'DAST · BLACK-BOX'}
+                    </span>
                     <h2 className="text-[15px] font-bold leading-snug text-[#191A23]">
                       {activeFinding.check_title}
                     </h2>
@@ -660,6 +760,20 @@ export default function ScanReportPage() {
                       {activeFinding.plain_explanation}
                     </p>
                   </div>
+
+                  {/* Potongan Kode Sumber (Local SAST — ±4 baris tersensor) */}
+                  {activeFinding.code_snippet && (
+                    <div className="space-y-1.5">
+                      <h3 className="text-[12px] font-medium text-[#5C5E6B]">
+                        Lokasi kode sumber (Local SAST)
+                      </h3>
+                      <CodeSnippetBlock
+                        filePath={activeFinding.file_path}
+                        lineNumber={activeFinding.line_number}
+                        codeSnippet={activeFinding.code_snippet}
+                      />
+                    </div>
+                  )}
 
                   {/* Bukti teknis */}
                   <div className="space-y-1.5">

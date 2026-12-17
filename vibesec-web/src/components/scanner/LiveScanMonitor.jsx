@@ -12,21 +12,34 @@ import {
 import { Button } from '../ui/Button';
 
 const STATUS_HEADLINES = {
-  SCANNING_PRE_AUTH: 'Robot sedang memeriksa halaman publik (Fase 1 Pre-Auth)',
+  SCANNING_PRE_AUTH: 'Robot sedang memeriksa halaman publik aplikasimu',
   WAITING_USER_LOGIN: 'Jeda interaktif — silakan login ke aplikasimu di jendela Chromium',
-  SCANNING_POST_AUTH: 'Robot sedang menguji halaman internal setelah login',
+  SCANNING_POST_AUTH: 'Robot sedang menguji halaman internal & aturan OWASP Top 10',
+  SCANNING_SAST: 'Local Agent sedang menganalisis kode lokal (AST + Entropy — Zero-Upload)',
   GENERATING_REPORT: 'Menghitung skor keamanan & menyusun remediasi AI',
 };
 
-function getPhaseState(currentStatus, phaseKey) {
-  const order = {
-    SCANNING_PRE_AUTH: 1,
-    WAITING_USER_LOGIN: 2,
-    SCANNING_POST_AUTH: 3,
-    GENERATING_REPORT: 4,
-    COMPLETED: 5,
-  };
-  const stepNum = { preAuth: 1, loginPause: 2, postAuth: 3, remediation: 4 }[phaseKey] || 1;
+function getPhaseState(currentStatus, phaseKey, isHybrid = false) {
+  const order = isHybrid
+    ? {
+        SCANNING_PRE_AUTH: 1,
+        WAITING_USER_LOGIN: 2,
+        SCANNING_POST_AUTH: 3,
+        SCANNING_SAST: 4,
+        GENERATING_REPORT: 5,
+        COMPLETED: 6,
+      }
+    : {
+        SCANNING_PRE_AUTH: 1,
+        WAITING_USER_LOGIN: 2,
+        SCANNING_POST_AUTH: 3,
+        SCANNING_SAST: 3,
+        GENERATING_REPORT: 4,
+        COMPLETED: 5,
+      };
+  const stepNum = isHybrid
+    ? { preAuth: 1, loginPause: 2, postAuth: 3, sast: 4, remediation: 5 }[phaseKey] || 1
+    : { preAuth: 1, loginPause: 2, postAuth: 3, remediation: 4 }[phaseKey] || 1;
   const currentNum = order[currentStatus] || 1;
   if (currentNum > stepNum) return 'done';
   if (currentNum === stepNum) return 'active';
@@ -69,11 +82,16 @@ export function LiveScanMonitor({
     logEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [logs.length]);
 
+  const isHybrid =
+    liveState?.scanMode === 'HYBRID_DAST_SAST' ||
+    session?.scanMode === 'HYBRID_DAST_SAST' ||
+    status === 'SCANNING_SAST';
+
   const phases = [
     {
       key: 'preAuth',
       num: '1',
-      title: 'Pre-Auth, BFS Crawling',
+      title: 'Pemindaian Halaman Publik',
       detail: progress.preAuth?.detail || 'Menjelajahi halaman publik d≤2',
     },
     {
@@ -85,19 +103,29 @@ export function LiveScanMonitor({
     {
       key: 'postAuth',
       num: '3',
-      title: 'Post-Auth, DOM Diff + Auto-Hover',
+      title: 'Halaman Privat & Audit OWASP',
       detail:
         progress.postAuth?.detail ||
         (telemetry.domDiffCount
           ? `ΔT = ${telemetry.domDiffCount} elemen baru`
-          : 'Menunggu Fase 2'),
+          : 'Menunggu sesi login'),
       percent: progress.postAuth?.percent ?? 0,
     },
+    ...(isHybrid
+      ? [
+          {
+            key: 'sast',
+            num: '4',
+            title: 'Local SAST (AST + Entropy)',
+            detail: progress.sast?.detail || 'Analisis kode lokal tanpa upload file',
+          },
+        ]
+      : []),
     {
       key: 'remediation',
-      num: '4',
+      num: isHybrid ? '5' : '4',
       title: 'Gemini AI Remediation',
-      detail: progress.remediation?.detail || 'Menunggu payload agent',
+      detail: progress.remediation?.detail || 'Menunggu hasil pemindaian agent',
     },
   ];
 
@@ -141,7 +169,7 @@ export function LiveScanMonitor({
             <p className="text-[11px] font-medium text-[#9A9CA8]">Tahapan pemindaian</p>
             <ol className="space-y-3">
               {phases.map((p) => {
-                const st = getPhaseState(status, p.key);
+                const st = getPhaseState(status, p.key, isHybrid);
                 return (
                   <li key={p.key} className="flex items-start gap-3">
                     <span
@@ -329,8 +357,8 @@ export function LiveScanMonitor({
                 <Pause className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>
                   {status === 'WAITING_USER_LOGIN'
-                    ? 'Jeda Interaktif: Silakan Login ke aplikasi Anda di Chromium, lalu klik [Lanjutkan Pemeriksaan Fase 2]'
-                    : 'Jeda Interaktif Login akan otomatis aktif begitu pemeriksaan halaman publik (Fase 1) selesai.'}
+                    ? 'Jeda Interaktif: Silakan Login ke aplikasi Anda di Chromium, lalu klik [Lanjutkan Pemeriksaan]'
+                    : 'Jeda Interaktif Login akan otomatis aktif begitu pemeriksaan halaman publik selesai.'}
                 </span>
               </div>
 
@@ -341,7 +369,7 @@ export function LiveScanMonitor({
                   onClick={() => onResumePostAuth?.(false)}
                   className="inline-flex items-center gap-1.5 rounded-[10px] bg-[#191A23] px-3.5 py-2 text-[12px] font-semibold text-[#B9FF66] disabled:opacity-45 cursor-pointer disabled:cursor-not-allowed"
                 >
-                  <span>Lanjutkan Pemeriksaan Fase 2</span>
+                  <span>Lanjutkan Pemeriksaan</span>
                   <span aria-hidden="true">↗</span>
                 </button>
                 <button

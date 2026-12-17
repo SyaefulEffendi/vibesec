@@ -33,7 +33,7 @@ export function AppShell({ totalAudits = 0, children }) {
 
   const navItems = [
     { to: '/dashboard', label: 'Dashboard', icon: LayoutGrid, end: true },
-    { to: '/scan/new', label: 'Audit DAST Baru', icon: Plus },
+    { to: '/scan/new', label: 'Audit Baru', icon: Plus },
     { to: '/history', label: 'Riwayat Audit', icon: History, badge: totalAudits > 0 ? totalAudits : null },
     { to: '/before-after', label: 'Before vs After', icon: BarChart2 },
     { to: '/owasp', label: 'OWASP Top 10', icon: Shield },

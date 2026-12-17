@@ -338,8 +338,9 @@ export default function AdminPanelPage() {
                     >
                       {accuracy.availableScans.map((s) => (
                         <option key={s.id} value={s.id}>
-                          {s.projectName} · Scan #{s.scanNumber} ({s.sessionToken}) — Skor{' '}
-                          {s.securityScore} ({s.securityGrade})
+                          {s.projectName} · Scan #{s.scanNumber}{' '}
+                          {s.scanMode === 'HYBRID_DAST_SAST' ? '[HYBRID] ' : ''}({s.sessionToken}) —
+                          Skor {s.securityScore} ({s.securityGrade})
                         </option>
                       ))}
                     </select>
@@ -380,6 +381,12 @@ export default function AdminPanelPage() {
                   <span className="rounded-[6px] bg-[#2A2B36] px-2.5 py-1 font-bold text-white">
                     TN: {metrics.tn}
                   </span>
+                  {accuracy?.sastSummary?.total > 0 && (
+                    <span className="rounded-[6px] bg-[#6C5CE7] px-2.5 py-1 font-bold text-white">
+                      LOCAL SAST: {accuracy.sastSummary.warnings} Peringatan ·{' '}
+                      {accuracy.sastSummary.passes} Lulus
+                    </span>
+                  )}
                 </div>
 
                 {!accuracy?.evaluated && (

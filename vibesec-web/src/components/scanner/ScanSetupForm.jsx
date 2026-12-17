@@ -5,7 +5,10 @@ import {
   Ban,
   Check,
   Clock,
+  FolderCode,
+  Globe,
   RefreshCw,
+  ShieldCheck,
   X,
 } from 'lucide-react';
 import { Button } from '../ui/Button';
@@ -36,6 +39,8 @@ function formatTimeHms(isoString) {
 export function ScanSetupForm({
   initialProjectName = '',
   initialHostPort = 'localhost:3000',
+  initialScanMode = 'DAST_ONLY',
+  initialLocalFolderPath = '',
   latestCompletedScanId = null,
 }) {
   const { user, quota, activeScanSession, refreshMe } = useAuth();
@@ -44,6 +49,12 @@ export function ScanSetupForm({
   const [projectName, setProjectName] = useState(initialProjectName);
   const [protocol, setProtocol] = useState('http://');
   const [hostPort, setHostPort] = useState(initialHostPort);
+  const [scanMode, setScanMode] = useState(
+    initialScanMode === 'HYBRID_DAST_SAST' || initialLocalFolderPath
+      ? 'HYBRID_DAST_SAST'
+      : 'DAST_ONLY'
+  );
+  const [localFolderPath, setLocalFolderPath] = useState(initialLocalFolderPath);
 
   const [options, setOptions] = useState({
     backendPortSniffer: true,
@@ -169,6 +180,9 @@ export function ScanSetupForm({
       const { data } = await apiClient.post('/scans', {
         projectName: projectName.trim(),
         targetUrl: urlValidation.normalizedUrl,
+        scanMode,
+        localFolderPath:
+          scanMode === 'HYBRID_DAST_SAST' ? localFolderPath.trim() || null : null,
         options,
       });
 
@@ -202,11 +216,19 @@ export function ScanSetupForm({
             Quick Scan Setup
           </h2>
           <p className="mt-0.5 text-[13px] text-[#5C5E6B]">
-            Cukup nama proyek + URL localhost. Tanpa pilih folder kode.
+            {scanMode === 'HYBRID_DAST_SAST'
+              ? 'Gabungkan pengujian runtime browser (DAST) + analisis kode lokal (SAST) tanpa upload file.'
+              : 'Cukup nama proyek + URL localhost. Tanpa perlu pilih folder kode.'}
           </p>
         </div>
-        <span className="rounded-[6px] border-[1.5px] border-[#191A23] bg-[#B9FF66] px-2.5 py-1 font-mono text-[11px] font-bold text-[#191A23]">
-          BLACK-BOX
+        <span
+          className={`rounded-[6px] border-[1.5px] border-[#191A23] px-2.5 py-1 font-mono text-[11px] font-bold ${
+            scanMode === 'HYBRID_DAST_SAST'
+              ? 'bg-[#6C5CE7] text-white'
+              : 'bg-[#B9FF66] text-[#191A23]'
+          }`}
+        >
+          {scanMode === 'HYBRID_DAST_SAST' ? 'HYBRID · DAST + SAST' : 'BLACK-BOX · DAST'}
         </span>
       </div>
 
@@ -273,6 +295,56 @@ export function ScanSetupForm({
       )}
 
       <form onSubmit={handleSubmit} className="mt-5 space-y-5" noValidate>
+        {/* Mode Audit Selector (Dual-Mode v3.0.0: Pure DAST vs Hybrid DAST + Local SAST) */}
+        <fieldset className="space-y-2">
+          <legend className="text-[13px] font-semibold text-[#191A23]">Mode Audit</legend>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <button
+              type="button"
+              onClick={() => setScanMode('DAST_ONLY')}
+              className={`flex items-start gap-3 rounded-[14px] border-2 p-3.5 text-left transition-all cursor-pointer ${
+                scanMode === 'DAST_ONLY'
+                  ? 'border-[#191A23] bg-[#B9FF66]/35 shadow-[3px_3px_0px_0px_#191A23]'
+                  : 'border-[#D9DAE0] bg-white hover:border-[#191A23]'
+              }`}
+            >
+              <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] border-[1.5px] border-[#191A23] bg-[#191A23] text-[#B9FF66]">
+                <Globe className="h-4 w-4" aria-hidden="true" />
+              </span>
+              <span className="space-y-0.5">
+                <span className="block text-[13.5px] font-bold text-[#191A23]">
+                  Pure DAST (Black-Box)
+                </span>
+                <span className="block text-[11.5px] leading-snug text-[#5C5E6B]">
+                  Cukup URL localhost. Cepat, menguji runtime browser &amp; API.
+                </span>
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setScanMode('HYBRID_DAST_SAST')}
+              className={`flex items-start gap-3 rounded-[14px] border-2 p-3.5 text-left transition-all cursor-pointer ${
+                scanMode === 'HYBRID_DAST_SAST'
+                  ? 'border-[#191A23] bg-[#6C5CE7]/12 shadow-[3px_3px_0px_0px_#191A23]'
+                  : 'border-[#D9DAE0] bg-white hover:border-[#191A23]'
+              }`}
+            >
+              <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] border-[1.5px] border-[#191A23] bg-[#6C5CE7] text-white">
+                <FolderCode className="h-4 w-4" aria-hidden="true" />
+              </span>
+              <span className="space-y-0.5">
+                <span className="flex flex-wrap items-center gap-1.5 text-[13.5px] font-bold text-[#191A23]">
+                  <span>Hybrid (DAST + Local SAST)</span>
+                </span>
+                <span className="block text-[11.5px] leading-snug text-[#5C5E6B]">
+                  Black-Box + White-Box kode lokal (file &amp; baris akurat).
+                </span>
+              </span>
+            </button>
+          </div>
+        </fieldset>
+
         {/* Nama Proyek */}
         <div className="space-y-1.5">
           <label htmlFor="scan-project-name" className="block text-[13px] font-semibold text-[#191A23]">
@@ -386,7 +458,7 @@ export function ScanSetupForm({
                 </span>
               </p>
               <p className="inline-flex items-center gap-1 text-[#9A9CA8]">
-                <X className="h-3 w-3" aria-hidden="true" /> example.com → ditolak (FR-CONN-01)
+                <X className="h-3 w-3" aria-hidden="true" /> example.com → ditolak otomatis (khusus localhost)
               </p>
             </div>
           ) : (
@@ -456,6 +528,46 @@ export function ScanSetupForm({
           )}
         </div>
 
+        {/* Path Folder Proyek Lokal (hanya muncul saat mode Hybrid) */}
+        {scanMode === 'HYBRID_DAST_SAST' && (
+          <div className="space-y-2 rounded-[14px] border-2 border-[#191A23] bg-[#F6F6F8] p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label
+                htmlFor="scan-local-folder"
+                className="flex items-center gap-1.5 text-[13px] font-bold text-[#191A23]"
+              >
+                <FolderCode className="h-4 w-4 text-[#6C5CE7]" aria-hidden="true" />
+                <span>Path Folder Proyek Lokal (untuk Local SAST)</span>
+              </label>
+              <span className="rounded-[5px] border border-[#191A23] bg-white px-2 py-0.5 font-mono text-[10px] font-semibold text-[#191A23]">
+                ZERO-UPLOAD PRIVACY
+              </span>
+            </div>
+
+            <input
+              id="scan-local-folder"
+              name="localFolderPath"
+              type="text"
+              value={localFolderPath}
+              onChange={(e) => setLocalFolderPath(e.target.value)}
+              placeholder="Contoh: ./vulnerable-test-app atau E:\Projects\aplikasi-saya"
+              spellCheck={false}
+              className="min-h-[46px] w-full rounded-[10px] border-2 border-[#191A23] bg-white px-3.5 py-2.5 font-mono text-[13px] text-[#191A23] placeholder:text-[#9A9CA8] focus:shadow-[3px_3px_0px_0px_#6C5CE7]"
+            />
+
+            <p className="flex items-start gap-1.5 text-[11.5px] leading-relaxed text-[#5C5E6B]">
+              <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#191A23]" aria-hidden="true" />
+              <span>
+                Kode hanya dibaca lokal oleh <code className="font-mono text-[#191A23]">vibesec-agent</code>{' '}
+                di laptopmu (<code className="font-mono">node_modules</code>, <code className="font-mono">vendor</code>,{' '}
+                <code className="font-mono">.git</code> otomatis dilewati). Hanya ±4 baris kode
+                tersensor yang dikirim untuk AI Fix Prompt. Boleh dikosongkan lalu diisi lewat flag{' '}
+                <code className="font-mono text-[#191A23]">--dir</code> di terminal.
+              </span>
+            </p>
+          </div>
+        )}
+
         {/* Opsi Pemindaian (2×2 grid persis Figma 03) */}
         <fieldset className="space-y-2.5">
           <legend className="text-[13px] font-semibold text-[#191A23]">Opsi Pemindaian</legend>
@@ -522,10 +634,10 @@ export function ScanSetupForm({
               />
               <span className="space-y-0.5">
                 <span className="block text-[13px] font-semibold text-[#191A23]">
-                  Jeda login manual (Fase 2)
+                  Jeda login manual
                 </span>
                 <span className="block text-[11.5px] leading-snug text-[#5C5E6B]">
-                  Robot berhenti, kamu login, lalu lanjut
+                  Robot berhenti, kamu login, lalu lanjut ke halaman privat
                 </span>
               </span>
             </label>
@@ -548,7 +660,7 @@ export function ScanSetupForm({
                   Lewati: aplikasi tanpa login
                 </span>
                 <span className="block text-[11.5px] leading-snug text-[#5C5E6B]">
-                  Hanya jalankan Fase 1 Pre-Auth
+                  Hanya periksa halaman publik tanpa sesi login
                 </span>
               </span>
             </label>
@@ -570,7 +682,13 @@ export function ScanSetupForm({
             variant="primary"
             disabled={submitting || isQuotaExhausted || !urlValidation.valid}
           >
-            <span>{submitting ? 'Membuat sesi audit...' : 'Mulai Audit DAST'}</span>
+            <span>
+              {submitting
+                ? 'Membuat sesi audit...'
+                : scanMode === 'HYBRID_DAST_SAST'
+                  ? 'Mulai Audit Hybrid'
+                  : 'Mulai Audit DAST'}
+            </span>
             <span className="font-bold text-[#B9FF66]" aria-hidden="true">↗</span>
           </Button>
           <p className="text-[12.5px] text-[#5C5E6B]">

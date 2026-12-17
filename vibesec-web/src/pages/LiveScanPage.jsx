@@ -316,7 +316,11 @@ export default function LiveScanPage() {
   }
 
   // === ACTIVE SCANNING STATES -> FIGMA 04 Live Scan Monitor ===
-  if (['SCANNING_PRE_AUTH', 'WAITING_USER_LOGIN', 'SCANNING_POST_AUTH'].includes(activeStatus)) {
+  if (
+    ['SCANNING_PRE_AUTH', 'WAITING_USER_LOGIN', 'SCANNING_POST_AUTH', 'SCANNING_SAST'].includes(
+      activeStatus
+    )
+  ) {
     return (
       <LiveScanMonitor
         session={session}
@@ -344,13 +348,27 @@ export default function LiveScanPage() {
         <div className="space-y-6">
           <header className="flex flex-wrap items-start justify-between gap-4">
             <div>
-              <h1 className="text-[28px] font-bold leading-tight tracking-[-0.02em] text-[#191A23] sm:text-[32px]">
-                Hubungkan local agent
-              </h1>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <h1 className="text-[28px] font-bold leading-tight tracking-[-0.02em] text-[#191A23] sm:text-[32px]">
+                  Hubungkan local agent
+                </h1>
+                {session.scanMode === 'HYBRID_DAST_SAST' && (
+                  <span className="rounded-[6px] border-[1.5px] border-[#191A23] bg-[#6C5CE7] px-2.5 py-1 font-mono text-[11px] font-bold text-white">
+                    HYBRID · DAST + SAST
+                  </span>
+                )}
+              </div>
               <p className="mt-1 text-[14px] text-[#5C5E6B]">
                 <strong className="text-[#191A23]">{project.projectName}</strong>, target{' '}
-                <code className="font-mono text-[#191A23]">{project.targetUrl}</code>. Scan mulai
-                otomatis begitu agent bergabung.
+                <code className="font-mono text-[#191A23]">{project.targetUrl}</code>
+                {session.scanMode === 'HYBRID_DAST_SAST' && project.localFolderPath ? (
+                  <>
+                    {' '}
+                    · folder SAST{' '}
+                    <code className="font-mono text-[#191A23]">{project.localFolderPath}</code>
+                  </>
+                ) : null}
+                . Scan mulai otomatis begitu agent bergabung.
               </p>
             </div>
 

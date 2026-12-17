@@ -14,7 +14,7 @@ const OWASP_GUIDE_ITEMS = [
       {
         rule: 'OWASP_A01_AUTH_BYPASS',
         severity: 'HIGH (−15)',
-        how: 'Playwright membuka halaman & API privat hasil Fase 2 Post-Auth memakai jendela Incognito tanpa cookie/Authorization (dilengkapi filter anti-SPA Soft-200).',
+        how: 'Playwright membuka halaman & API privat setelah login memakai jendela Incognito tanpa cookie/Authorization (dilengkapi filter anti-SPA Soft-200). Pada mode Hybrid, Local SAST juga memindai konfigurasi CORS & kode backend secara lokal.',
       },
       {
         rule: 'OWASP_A01_CORS_MISCONFIG',

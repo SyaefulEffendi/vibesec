@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, Copy, X, Zap } from 'lucide-react';
+import { Check, Code2, Copy, X, Zap } from 'lucide-react';
+import { CodeSnippetBlock } from './CodeSnippetBlock';
 import { OwaspTag } from '../ui/OwaspTag';
 import { StatusBadge } from '../ui/StatusBadge';
 
@@ -158,6 +159,15 @@ export function AiPromptModal({ open, finding, onClose, onCopied }) {
             <div className="flex flex-wrap items-center gap-2">
               <StatusBadge status={finding.status_badge} />
               <OwaspTag category={finding.owasp_category} />
+              <span
+                className={`rounded-[6px] border border-[#191A23] px-2 py-1 font-mono text-[10.5px] font-bold ${
+                  finding.detection_source === 'SAST'
+                    ? 'bg-[#6C5CE7] text-white'
+                    : 'bg-[#191A23] text-[#B9FF66]'
+                }`}
+              >
+                {finding.detection_source === 'SAST' ? 'SAST · WHITE-BOX' : 'DAST'}
+              </span>
               <span className="rounded-[6px] border border-[#191A23] px-2 py-1 font-mono text-[11px] font-bold">
                 {finding.severity}
               </span>
@@ -165,6 +175,15 @@ export function AiPromptModal({ open, finding, onClose, onCopied }) {
 
             <div>
               <p className="text-[15px] font-bold text-[#191A23]">{finding.check_title}</p>
+              {finding.file_path && (
+                <p className="mt-1 inline-flex items-center gap-1.5 font-mono text-[11.5px] font-semibold text-[#6C5CE7]">
+                  <Code2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>
+                    {finding.file_path}
+                    {finding.line_number ? `:${finding.line_number}` : ''}
+                  </span>
+                </p>
+              )}
               {(finding.target_url || finding.element_selector) && (
                 <p className="mt-1 font-mono text-[11.5px] text-[#5C5E6B] break-all">
                   {finding.target_url || ''}
@@ -172,6 +191,14 @@ export function AiPromptModal({ open, finding, onClose, onCopied }) {
                 </p>
               )}
             </div>
+
+            {finding.code_snippet && (
+              <CodeSnippetBlock
+                filePath={finding.file_path}
+                lineNumber={finding.line_number}
+                codeSnippet={finding.code_snippet}
+              />
+            )}
 
             {/* Acid Lime Prompt Container (Figma 05 & 18) */}
             <div className="space-y-3 rounded-[16px] border-2 border-[#191A23] bg-[#B9FF66] p-4 shadow-[4px_4px_0px_0px_#191A23]">

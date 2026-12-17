@@ -248,7 +248,7 @@ export default function LandingPage() {
               {/* #vibesec-overlay status bar */}
               <div className="flex items-center justify-between bg-[#191A23] px-4 py-2 font-mono text-[11px]">
                 <span className="font-bold text-[#B9FF66]">
-                  Overlay VibeSec: fase 1 pre-auth, BFS d=1/2
+                  Overlay VibeSec: Halaman Publik, BFS d=1/2
                 </span>
                 <span className="text-[#9A9CA8]">elemen 07 / 19</span>
               </div>
@@ -413,7 +413,8 @@ export default function LandingPage() {
                     DAST
                   </span>
                   <p className="mt-2 text-[13px] leading-[1.5] text-[#9A9CA8]">
-                    Pre-Auth BFS, lalu jeda interaktif agar kamu login manual sebelum Fase 2.
+                    Jelajahi halaman publik, lalu jeda interaktif agar kamu login manual sebelum
+                    memindai halaman privat (bisa digabung dengan Local SAST).
                   </p>
                 </div>
 
@@ -434,7 +435,7 @@ export default function LandingPage() {
                   <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#191A23] font-mono text-[10px] font-bold text-[#B9FF66]">
                     01
                   </span>
-                  <span className="text-[12px] font-semibold text-[#191A23]">Pre-Auth, BFS d≤2</span>
+                  <span className="text-[12px] font-semibold text-[#191A23]">Halaman Publik, BFS d≤2</span>
                 </div>
                 <div className="absolute left-7 top-[48px] h-6 w-[2px] bg-[#B9FF66]" />
                 <div className="absolute left-2.5 top-[78px] flex items-center gap-2 rounded-[10px] border-[1.5px] border-[#9A9CA8] bg-[#2A2B36] px-2.5 py-2">
@@ -448,7 +449,7 @@ export default function LandingPage() {
                   <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#191A23] font-mono text-[10px] font-bold text-[#B9FF66]">
                     02
                   </span>
-                  <span className="text-[12px] font-semibold text-[#191A23]">Post-Auth, DOM Diff</span>
+                  <span className="text-[12px] font-semibold text-[#191A23]">Halaman Privat, DOM Diff</span>
                 </div>
                 <p className="absolute left-[110px] top-[192px] font-mono text-[10px] text-[#9A9CA8]">
                   ΔT = Tpost \ Tpre

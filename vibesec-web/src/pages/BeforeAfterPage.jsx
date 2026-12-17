@@ -153,7 +153,7 @@ export default function BeforeAfterPage() {
                 Validasi sidang TA
               </span>
               <span className="font-mono text-[12px] text-[#5C5E6B]">
-                FR-REP-03, komparasi Before vs After
+                Komparasi hasil audit sebelum &amp; sesudah perbaikan
               </span>
             </div>
 

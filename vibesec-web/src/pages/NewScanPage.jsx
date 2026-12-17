@@ -16,16 +16,18 @@ export default function NewScanPage() {
   const location = useLocation();
   const presetName = location.state?.presetName || '';
   const presetHostPort = location.state?.presetHostPort || 'localhost:3000';
+  const presetScanMode = location.state?.presetScanMode || 'DAST_ONLY';
+  const presetLocalFolderPath = location.state?.presetLocalFolderPath || '';
 
   return (
     <AppShell>
       <div className="space-y-6">
         <header>
           <h1 className="text-[28px] font-bold tracking-[-0.02em] text-[#191A23] sm:text-[32px]">
-            Audit DAST Baru
+            Audit Keamanan Baru
           </h1>
           <p className="mt-1 text-[14px] text-[#5C5E6B]">
-            Masukkan nama proyek dan alamat localhost untuk membuat sesi WebSocket room terisolasi.
+            Pilih mode Pure DAST (Black-Box) atau Hybrid (DAST + Local SAST) untuk menguji proyek localhost-mu.
           </p>
         </header>
 
@@ -34,14 +36,16 @@ export default function NewScanPage() {
             <ScanSetupForm
               initialProjectName={presetName}
               initialHostPort={presetHostPort}
+              initialScanMode={presetScanMode}
+              initialLocalFolderPath={presetLocalFolderPath}
             />
           </div>
 
           <div className="space-y-4 xl:col-span-4">
             <Card variant="dark" shadow="none" className="p-6">
-              <h2 className="text-[16px] font-bold text-white">5 Kategori OWASP Runtime</h2>
+              <h2 className="text-[16px] font-bold text-white">5 Kategori OWASP (DAST + SAST)</h2>
               <p className="mt-1 text-[12.5px] leading-relaxed text-[#9A9CA8]">
-                Seluruh pemeriksaan dijalankan secara black-box melalui Playwright di laptopmu.
+                Pengujian runtime dilakukan via Playwright, dan pada mode Hybrid dilengkapi analisis kode lokal (AST + Entropy) tanpa upload file.
               </p>
               <ul className="mt-4 space-y-3.5">
                 {OWASP_RULES.map((rule) => (
