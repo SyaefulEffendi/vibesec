@@ -13,9 +13,13 @@ const ALLOWED_AGENT_STATUSES = new Set([
   'SCANNING_PRE_AUTH',
   'WAITING_USER_LOGIN',
   'SCANNING_POST_AUTH',
+  'SCANNING_SAST',
   'GENERATING_REPORT',
   'FAILED',
 ]);
+
+const ALLOWED_DETECTION_SOURCES = new Set(['DAST', 'SAST', 'HYBRID']);
+const ALLOWED_SCAN_MODES = new Set(['DAST_ONLY', 'HYBRID_DAST_SAST']);
 
 const ALLOWED_OWASP_CATEGORIES = new Set([
   'A01_BROKEN_ACCESS_CONTROL',
@@ -57,6 +61,10 @@ function getOrCreateRoomState(sessionToken) {
         skipPostAuth: false,
       },
       status: 'WAITING_AGENT',
+      scanMode: 'DAST_ONLY',
+      localFolderPath: null,
+      detectedStack: null,
+      sastFilesScanned: 0,
       agentSocketId: null,
       agentConnected: false,
       agentVersion: null,
@@ -65,9 +73,10 @@ function getOrCreateRoomState(sessionToken) {
       counts: { warning: 0, info: 0, pass: 0 },
       progress: {
         preAuth: { status: 'pending', detail: 'Menunggu agent...' },
-        loginPause: { status: 'pending', detail: 'Menunggu Fase 1 selesai' },
+        loginPause: { status: 'pending', detail: 'Menunggu pemeriksaan halaman publik selesai' },
         postAuth: { status: 'pending', detail: 'Menunggu sesi login', percent: 0 },
-        remediation: { status: 'pending', detail: 'Menunggu payload agent' },
+        sast: { status: 'pending', detail: 'Menunggu analisis kode lokal (opsional)' },
+        remediation: { status: 'pending', detail: 'Menunggu hasil pemindaian agent' },
       },
       telemetry: {
         currentUrl: null,
@@ -141,9 +150,15 @@ async function authenticateDashboardSocket(token) {
 export function setSessionOptions(sessionToken, options) {
   const state = getOrCreateRoomState(sessionToken);
   state.options = { ...state.options, ...options };
+  if (options.scanMode && ALLOWED_SCAN_MODES.has(options.scanMode)) {
+    state.scanMode = options.scanMode;
+  }
+  if (options.localFolderPath !== undefined) {
+    state.localFolderPath = options.localFolderPath || null;
+  }
   appendRoomLog(state, {
     level: 'system',
-    message: `ws:room ${sessionToken} dibuat — menunggu local agent`,
+    message: `ws:room ${sessionToken} dibuat (${state.scanMode === 'HYBRID_DAST_SAST' ? 'Hybrid DAST + Local SAST' : 'Pure DAST'}) — menunggu local agent`,
   });
 }
 
@@ -152,6 +167,10 @@ export function getLiveRoomSnapshot(sessionToken) {
   if (!state) return null;
   return {
     status: state.status,
+    scanMode: state.scanMode,
+    localFolderPath: state.localFolderPath,
+    detectedStack: state.detectedStack,
+    sastFilesScanned: state.sastFilesScanned,
     agentConnected: state.agentConnected,
     agentVersion: state.agentVersion,
     agentDisconnectedAt: state.agentDisconnectedAt,
@@ -212,6 +231,8 @@ export function initScanSocket(io) {
                 target_url: true,
                 primary_port: true,
                 backend_port: true,
+                local_folder_path: true,
+                detected_stack: true,
               },
             },
           },
@@ -239,6 +260,16 @@ export function initScanSocket(io) {
 
         const state = getOrCreateRoomState(normalizedToken);
         state.status = session.status;
+        state.scanMode = session.scan_mode || state.scanMode;
+        if (session.project.local_folder_path && !state.localFolderPath) {
+          state.localFolderPath = session.project.local_folder_path;
+        }
+        if (session.project.detected_stack && !state.detectedStack) {
+          state.detectedStack = session.project.detected_stack;
+        }
+        if (session.sast_files_scanned && !state.sastFilesScanned) {
+          state.sastFilesScanned = session.sast_files_scanned;
+        }
         if (session.project.backend_port && !state.backendPort) {
           state.backendPort = session.project.backend_port;
         }
@@ -316,6 +347,8 @@ export function initScanSocket(io) {
                 target_url: true,
                 primary_port: true,
                 backend_port: true,
+                local_folder_path: true,
+                detected_stack: true,
               },
             },
           },
@@ -418,6 +451,11 @@ export function initScanSocket(io) {
           projectName: session.project.project_name,
           targetUrl: session.project.target_url,
           primaryPort: session.project.primary_port,
+          scanMode: session.scan_mode || 'DAST_ONLY',
+          localFolderPath:
+            session.scan_mode === 'HYBRID_DAST_SAST'
+              ? state.localFolderPath || session.project.local_folder_path || null
+              : null,
           options: state.options,
         };
 
@@ -462,6 +500,21 @@ export function initScanSocket(io) {
             where: { id: socket.data.projectId },
             data: { backend_port: bPort },
           });
+        }
+
+        if (payload.detectedStack && typeof payload.detectedStack === 'string') {
+          const stack = payload.detectedStack.trim().slice(0, 100);
+          if (stack) {
+            state.detectedStack = stack;
+            await prisma.project.update({
+              where: { id: socket.data.projectId },
+              data: { detected_stack: stack },
+            });
+          }
+        }
+
+        if (payload.sastFilesScanned !== undefined && Number.isFinite(Number(payload.sastFilesScanned))) {
+          state.sastFilesScanned = Math.max(0, Math.round(Number(payload.sastFilesScanned)));
         }
 
         if (payload.progress && typeof payload.progress === 'object') {
@@ -531,6 +584,7 @@ export function initScanSocket(io) {
                 project_name: true,
                 target_url: true,
                 backend_port: true,
+                detected_stack: true,
               },
             },
           },
@@ -565,10 +619,15 @@ export function initScanSocket(io) {
               ALLOWED_STATUS_BADGES.has(f.status_badge) &&
               ALLOWED_SEVERITIES.has(f.severity)
           )
-          .slice(0, 100)
+          .slice(0, 120)
           .map((f) => ({
             rule_code: String(f.rule_code).slice(0, 50),
             owasp_category: f.owasp_category,
+            detection_source: ALLOWED_DETECTION_SOURCES.has(f.detection_source)
+              ? f.detection_source
+              : String(f.rule_code || '').startsWith('SAST_')
+                ? 'SAST'
+                : 'DAST',
             status_badge: f.status_badge,
             severity: f.severity,
             check_title: String(f.check_title || f.rule_code).slice(0, 200),
@@ -577,7 +636,32 @@ export function initScanSocket(io) {
             target_url: f.target_url ? String(f.target_url).slice(0, 255) : null,
             element_selector: f.element_selector ? String(f.element_selector).slice(0, 300) : null,
             evidence_payload: f.evidence_payload ? String(f.evidence_payload).slice(0, 2000) : null,
+            file_path: f.file_path ? String(f.file_path).replace(/\\/g, '/').slice(0, 500) : null,
+            line_number:
+              Number.isInteger(Number(f.line_number)) && Number(f.line_number) > 0
+                ? Number(f.line_number)
+                : null,
+            code_snippet: f.code_snippet ? String(f.code_snippet).slice(0, 3000) : null,
           }));
+
+        const hasSastFindings = sanitizedFindings.some((f) => f.detection_source !== 'DAST');
+        const finalScanMode = ALLOWED_SCAN_MODES.has(payload.scanMode)
+          ? payload.scanMode
+          : hasSastFindings
+            ? 'HYBRID_DAST_SAST'
+            : session.scan_mode || 'DAST_ONLY';
+        const sastFilesScanned = Math.max(
+          0,
+          Math.round(Number(payload.sastFilesScanned ?? state.sastFilesScanned ?? 0))
+        );
+        const detectedStack =
+          typeof payload.detectedStack === 'string' && payload.detectedStack.trim()
+            ? payload.detectedStack.trim().slice(0, 100)
+            : session.project.detected_stack || state.detectedStack || null;
+
+        state.scanMode = finalScanMode;
+        state.sastFilesScanned = sastFilesScanned;
+        if (detectedStack) state.detectedStack = detectedStack;
 
         // 1. Hitung skor deterministik & pancarkan progres GENERATING_REPORT (Figma 16)
         const scoreResult = calculateSecurityScore(sanitizedFindings);
@@ -603,6 +687,8 @@ export function initScanSocket(io) {
               projectName: session.project.project_name,
               targetUrl: session.project.target_url,
               backendPort: session.project.backend_port,
+              detectedStack,
+              scanMode: finalScanMode,
             },
             onStage: ({ message }) => {
               state.progress = {
@@ -623,6 +709,7 @@ export function initScanSocket(io) {
           scan_session_id: sessionId,
           rule_code: f.rule_code,
           owasp_category: f.owasp_category,
+          detection_source: f.detection_source || 'DAST',
           status_badge: f.status_badge,
           severity: f.severity,
           check_title: f.check_title,
@@ -631,6 +718,9 @@ export function initScanSocket(io) {
           target_url: f.target_url,
           element_selector: f.element_selector,
           evidence_payload: f.evidence_payload,
+          file_path: f.file_path,
+          line_number: f.line_number,
+          code_snippet: f.code_snippet,
           plain_explanation: f.plain_explanation,
           recommendation: f.recommendation,
           ai_fix_prompt: f.ai_fix_prompt,
@@ -649,10 +739,18 @@ export function initScanSocket(io) {
           if (rowsToInsert.length > 0) {
             await tx.scanFinding.createMany({ data: rowsToInsert });
           }
+          if (detectedStack) {
+            await tx.project.update({
+              where: { id: session.project.id },
+              data: { detected_stack: detectedStack },
+            });
+          }
           await tx.scanSession.update({
             where: { id: sessionId },
             data: {
               status: 'COMPLETED',
+              scan_mode: finalScanMode,
+              sast_files_scanned: sastFilesScanned,
               security_score: scoreResult.score,
               security_grade: scoreResult.grade,
               warning_count: warningCount,

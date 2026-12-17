@@ -49,12 +49,23 @@ export function calculateSecurityScore(findings = []) {
   let warning = 0;
   let info = 0;
   let pass = 0;
+  let dastTotal = 0;
+  let sastTotal = 0;
+  let dastWarnings = 0;
+  let sastWarnings = 0;
 
   for (const f of findings) {
     if (!f) continue;
+    const isSast = f.detection_source === 'SAST' || String(f.rule_code || '').startsWith('SAST_');
+    if (isSast) sastTotal += 1;
+    else dastTotal += 1;
+
     if (f.status_badge === 'PERINGATAN') {
       warning += 1;
-      const originKey = (f.target_origin || 'default').toLowerCase();
+      if (isSast) sastWarnings += 1;
+      else dastWarnings += 1;
+
+      const originKey = (isSast ? f.file_path || f.target_origin || 'sast' : f.target_origin || 'default').toLowerCase();
       const dedupeKey = `${f.rule_code}::${originKey}`;
       if (!penalizedKeys.has(dedupeKey)) {
         penalizedKeys.add(dedupeKey);
@@ -66,7 +77,9 @@ export function calculateSecurityScore(findings = []) {
           }
           penalizedItems.push({
             ruleCode: f.rule_code,
+            detectionSource: f.detection_source || (isSast ? 'SAST' : 'DAST'),
             targetOrigin: f.target_origin || null,
+            filePath: f.file_path || null,
             severity: f.severity,
             penalty: weight,
           });
@@ -109,6 +122,12 @@ export function calculateSecurityScore(findings = []) {
     penalizedItems,
     severityCounts,
     counts: { warning, info, pass },
+    sourceBreakdown: {
+      dastTotal,
+      sastTotal,
+      dastWarnings,
+      sastWarnings,
+    },
     formulaText,
     summaryText,
   };

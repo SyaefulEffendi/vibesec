@@ -21,6 +21,8 @@ export async function listProjects(req, res, next) {
             id: true,
             session_token: true,
             scan_number: true,
+            scan_mode: true,
+            sast_files_scanned: true,
             status: true,
             security_score: true,
             security_grade: true,
@@ -71,6 +73,8 @@ export async function listProjects(req, res, next) {
         targetUrl: proj.target_url,
         primaryPort: proj.primary_port,
         backendPort: proj.backend_port,
+        localFolderPath: proj.local_folder_path,
+        detectedStack: proj.detected_stack,
         createdAt: proj.created_at,
         updatedAt: proj.updated_at,
         totalScans: proj.scan_sessions.length,
@@ -135,6 +139,8 @@ export async function createProject(req, res, next) {
   try {
     const rawName = req.body?.projectName ?? req.body?.project_name ?? '';
     const rawUrl = req.body?.targetUrl ?? req.body?.target_url ?? '';
+    const rawFolderPath = req.body?.localFolderPath ?? req.body?.local_folder_path ?? '';
+    const localFolderPath = String(rawFolderPath).trim().slice(0, 500) || null;
     const projectName = String(rawName).trim();
 
     if (projectName.length < 2 || projectName.length > 120) {
@@ -160,6 +166,7 @@ export async function createProject(req, res, next) {
         project_name: projectName,
         target_url: urlCheck.normalizedUrl,
         primary_port: urlCheck.port,
+        local_folder_path: localFolderPath,
       },
     });
 
@@ -173,6 +180,8 @@ export async function createProject(req, res, next) {
           targetUrl: project.target_url,
           primaryPort: project.primary_port,
           backendPort: project.backend_port,
+          localFolderPath: project.local_folder_path,
+          detectedStack: project.detected_stack,
           createdAt: project.created_at,
         },
       },
@@ -200,9 +209,12 @@ export async function getProjectDetail(req, res, next) {
                 id: true,
                 rule_code: true,
                 owasp_category: true,
+                detection_source: true,
                 status_badge: true,
                 severity: true,
                 check_title: true,
+                file_path: true,
+                line_number: true,
               },
             },
           },
@@ -235,6 +247,8 @@ export async function getProjectDetail(req, res, next) {
           targetUrl: project.target_url,
           primaryPort: project.primary_port,
           backendPort: project.backend_port,
+          localFolderPath: project.local_folder_path,
+          detectedStack: project.detected_stack,
           createdAt: project.created_at,
           updatedAt: project.updated_at,
           scanSessions: project.scan_sessions,
@@ -403,6 +417,7 @@ export async function compareProjectScans(req, res, next) {
       return {
         ruleCode: row.ruleCode,
         owaspCategory: row.owaspCategory,
+        detectionSource: row.before?.detection_source || row.after?.detection_source || 'DAST',
         checkTitle: row.before?.check_title || row.after?.check_title || row.ruleCode,
         beforeStatus,
         afterStatus,
@@ -430,6 +445,8 @@ export async function compareProjectScans(req, res, next) {
     const formatScanSide = (s, scoreObj) => ({
       id: s.id,
       scanNumber: s.scan_number,
+      scanMode: s.scan_mode,
+      sastFilesScanned: s.sast_files_scanned,
       sessionToken: s.session_token,
       securityScore: s.security_score,
       securityGrade: s.security_grade,

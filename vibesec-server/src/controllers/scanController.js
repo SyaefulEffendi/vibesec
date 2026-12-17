@@ -19,13 +19,15 @@ function isRemoteAgentMode() {
   return process.env.REMOTE_AGENT_MODE === 'true' || process.env.NODE_ENV === 'production';
 }
 
-function buildAgentCommands(sessionToken) {
+function buildAgentCommands(sessionToken, localFolderPath = null) {
   const publicServer = (process.env.PUBLIC_SERVER_URL || '').trim().replace(/\/+$/, '');
   const serverFlag =
     publicServer && publicServer !== 'http://localhost:4000' ? ` --server ${publicServer}` : '';
+  const cleanedDir = localFolderPath ? String(localFolderPath).trim().replace(/"/g, '\\"') : '';
+  const dirFlag = cleanedDir ? ` --dir "${cleanedDir}"` : '';
   return {
-    npxCommand: `npx vibesec-agent --token ${sessionToken}${serverFlag}`,
-    localCommand: `npm run agent -- --token ${sessionToken}${serverFlag}`,
+    npxCommand: `npx vibesec-agent --token ${sessionToken}${dirFlag}${serverFlag}`,
+    localCommand: `npm run agent -- --token ${sessionToken}${dirFlag}${serverFlag}`,
   };
 }
 
@@ -142,6 +144,11 @@ export async function createScanSession(req, res, next) {
     const { projectId, options = {} } = req.body || {};
     const rawName = req.body?.projectName ?? req.body?.project_name ?? '';
     const rawUrl = req.body?.targetUrl ?? req.body?.target_url ?? '';
+    const rawScanMode = req.body?.scanMode ?? req.body?.scan_mode ?? options?.scanMode ?? 'DAST_ONLY';
+    const rawFolderPath =
+      req.body?.localFolderPath ?? req.body?.local_folder_path ?? options?.localFolderPath ?? '';
+    const trimmedFolderPath = String(rawFolderPath || '').trim().slice(0, 500) || null;
+    const requestedHybrid = rawScanMode === 'HYBRID_DAST_SAST' || Boolean(trimmedFolderPath);
 
     let project = null;
 
@@ -159,6 +166,12 @@ export async function createScanSession(req, res, next) {
           status: 403,
           message: 'Kamu tidak memiliki izin memindai proyek ini.',
           error: 'FORBIDDEN',
+        });
+      }
+      if (trimmedFolderPath && trimmedFolderPath !== project.local_folder_path) {
+        project = await prisma.project.update({
+          where: { id: project.id },
+          data: { local_folder_path: trimmedFolderPath },
         });
       }
     } else {
@@ -196,10 +209,21 @@ export async function createScanSession(req, res, next) {
             project_name: projectName,
             target_url: urlCheck.normalizedUrl,
             primary_port: urlCheck.port,
+            local_folder_path: trimmedFolderPath,
           },
+        });
+      } else if (trimmedFolderPath && trimmedFolderPath !== project.local_folder_path) {
+        project = await prisma.project.update({
+          where: { id: project.id },
+          data: { local_folder_path: trimmedFolderPath },
         });
       }
     }
+
+    const effectiveFolderPath = requestedHybrid
+      ? trimmedFolderPath || project.local_folder_path || null
+      : null;
+    const scanMode = requestedHybrid ? 'HYBRID_DAST_SAST' : 'DAST_ONLY';
 
     const lastScan = await prisma.scanSession.findFirst({
       where: { project_id: project.id },
@@ -216,6 +240,8 @@ export async function createScanSession(req, res, next) {
       playwrightHeaded: options.playwrightHeaded !== false,
       interactiveLogin: options.skipPostAuth ? false : options.interactiveLogin !== false,
       skipPostAuth: Boolean(options.skipPostAuth),
+      scanMode,
+      localFolderPath: effectiveFolderPath,
     };
 
     const session = await prisma.scanSession.create({
@@ -225,17 +251,21 @@ export async function createScanSession(req, res, next) {
         token_expires_at: tokenExpiresAt,
         agent_connected: false,
         scan_number: scanNumber,
+        scan_mode: scanMode,
         status: 'WAITING_AGENT',
       },
     });
 
     // Simpan opsi runtime untuk sesi WebSocket ini
     setSessionOptions(sessionToken, normalizedOptions);
-    const { npxCommand, localCommand } = buildAgentCommands(sessionToken);
+    const { npxCommand, localCommand } = buildAgentCommands(sessionToken, effectiveFolderPath);
 
     return sendSuccess(res, {
       status: 201,
-      message: 'Sesi audit DAST dibuat. Jalankan local agent di terminal untuk memulai pemindaian.',
+      message:
+        scanMode === 'HYBRID_DAST_SAST'
+          ? 'Sesi audit Hybrid (DAST + Local SAST) dibuat. Jalankan local agent di terminal untuk memulai pemindaian.'
+          : 'Sesi audit DAST dibuat. Jalankan local agent di terminal untuk memulai pemindaian.',
       data: {
         session: {
           id: session.id,
@@ -244,6 +274,8 @@ export async function createScanSession(req, res, next) {
           tokenExpiresAt: session.token_expires_at,
           agentConnected: session.agent_connected,
           scanNumber: session.scan_number,
+          scanMode: session.scan_mode,
+          sastFilesScanned: session.sast_files_scanned,
           status: session.status,
           startedAt: session.started_at,
         },
@@ -253,6 +285,8 @@ export async function createScanSession(req, res, next) {
           targetUrl: project.target_url,
           primaryPort: project.primary_port,
           backendPort: project.backend_port,
+          localFolderPath: project.local_folder_path,
+          detectedStack: project.detected_stack,
         },
         options: normalizedOptions,
         npxCommand,
@@ -283,6 +317,8 @@ export async function getScanSession(req, res, next) {
             target_url: true,
             primary_port: true,
             backend_port: true,
+            local_folder_path: true,
+            detected_stack: true,
           },
         },
         findings: {
@@ -327,7 +363,9 @@ export async function getScanSession(req, res, next) {
 
     const live = getLiveRoomSnapshot(session.session_token);
     const scoreBreakdown = calculateSecurityScore(session.findings);
-    const { npxCommand, localCommand } = buildAgentCommands(session.session_token);
+    const commandDir =
+      session.scan_mode === 'HYBRID_DAST_SAST' ? session.project.local_folder_path : null;
+    const { npxCommand, localCommand } = buildAgentCommands(session.session_token, commandDir);
 
     return sendSuccess(res, {
       message: 'Detail sesi pemindaian berhasil diambil.',
@@ -339,6 +377,8 @@ export async function getScanSession(req, res, next) {
           tokenExpiresAt: session.token_expires_at,
           agentConnected: session.agent_connected,
           scanNumber: session.scan_number,
+          scanMode: session.scan_mode,
+          sastFilesScanned: session.sast_files_scanned,
           status: currentStatus,
           securityScore: session.security_score,
           securityGrade: session.security_grade,
@@ -362,6 +402,8 @@ export async function getScanSession(req, res, next) {
           targetUrl: session.project.target_url,
           primaryPort: session.project.primary_port,
           backendPort: session.project.backend_port,
+          localFolderPath: session.project.local_folder_path,
+          detectedStack: session.project.detected_stack,
         },
         findings: session.findings,
         scoreBreakdown,
@@ -461,6 +503,7 @@ export async function retryGeminiRemediation(req, res, next) {
             project_name: true,
             target_url: true,
             backend_port: true,
+            detected_stack: true,
           },
         },
         findings: true,
@@ -496,6 +539,8 @@ export async function retryGeminiRemediation(req, res, next) {
         projectName: session.project.project_name,
         targetUrl: session.project.target_url,
         backendPort: session.project.backend_port,
+        detectedStack: session.project.detected_stack,
+        scanMode: session.scan_mode,
       },
       forceGemini: true,
     });

@@ -49,13 +49,22 @@ function computeAccuracyMatrix(groundTruths, scan) {
         evidence: '-',
       })),
       extraFalsePositives: [],
+      sastSummary: { total: 0, warnings: 0, passes: 0, items: [] },
     };
   }
+
+  const allFindings = scan.findings || [];
+  const dastFindings = allFindings.filter(
+    (f) => f.detection_source !== 'SAST' && !String(f.rule_code || '').startsWith('SAST_')
+  );
+  const sastFindings = allFindings.filter(
+    (f) => f.detection_source === 'SAST' || String(f.rule_code || '').startsWith('SAST_')
+  );
 
   const findingsByRule = new Map();
   const statusRank = { PERINGATAN: 3, INFO: 2, LULUS: 1 };
 
-  for (const f of scan.findings || []) {
+  for (const f of dastFindings) {
     const existing = findingsByRule.get(f.rule_code);
     if (!existing || (statusRank[f.status_badge] || 0) > (statusRank[existing.status_badge] || 0)) {
       findingsByRule.set(f.rule_code, f);
@@ -129,6 +138,20 @@ function computeAccuracyMatrix(groundTruths, scan) {
     metrics: { tp, fp, fn, tn, precision, recall, f1Score },
     rows: [...rows, ...extraFalsePositives],
     extraFalsePositives,
+    sastSummary: {
+      total: sastFindings.length,
+      warnings: sastFindings.filter((f) => f.status_badge === 'PERINGATAN').length,
+      passes: sastFindings.filter((f) => f.status_badge === 'LULUS').length,
+      items: sastFindings.map((f) => ({
+        ruleCode: f.rule_code,
+        owaspCategory: f.owasp_category,
+        statusBadge: f.status_badge,
+        severity: f.severity,
+        checkTitle: f.check_title,
+        filePath: f.file_path,
+        lineNumber: f.line_number,
+      })),
+    },
   };
 }
 
@@ -236,6 +259,8 @@ export async function getAdminOverview(_req, res, next) {
       id: s.id,
       sessionToken: s.session_token,
       scanNumber: s.scan_number,
+      scanMode: s.scan_mode,
+      sastFilesScanned: s.sast_files_scanned,
       projectName: s.project.project_name,
       targetUrl: s.project.target_url,
       backendPort: s.project.backend_port,
@@ -276,6 +301,7 @@ export async function getAdminOverview(_req, res, next) {
           totalProjects,
           totalScans: sessions.length,
           completedScans: completedSessions.length,
+          hybridScans: completedSessions.filter((s) => s.scan_mode === 'HYBRID_DAST_SAST').length,
           activeScans,
           failedScans,
           avgScore,
@@ -356,6 +382,8 @@ export async function getAdminAccuracy(req, res, next) {
               id: selectedScanFull.id,
               sessionToken: selectedScanFull.session_token,
               scanNumber: selectedScanFull.scan_number,
+              scanMode: selectedScanFull.scan_mode,
+              sastFilesScanned: selectedScanFull.sast_files_scanned,
               projectName: selectedScanFull.project.project_name,
               targetUrl: selectedScanFull.project.target_url,
               securityScore: selectedScanFull.security_score,
@@ -368,6 +396,8 @@ export async function getAdminAccuracy(req, res, next) {
           id: s.id,
           sessionToken: s.session_token,
           scanNumber: s.scan_number,
+          scanMode: s.scan_mode,
+          sastFilesScanned: s.sast_files_scanned,
           projectName: s.project.project_name,
           targetUrl: s.project.target_url,
           securityScore: s.security_score,
@@ -440,6 +470,8 @@ export async function exportAdminCsv(req, res, next) {
           'Target URL',
           'Backend Port',
           'Scan #',
+          'Mode Audit',
+          'File SAST',
           'Status',
           'Skor',
           'Grade',
@@ -461,6 +493,8 @@ export async function exportAdminCsv(req, res, next) {
           s.project.target_url,
           s.project.backend_port || '-',
           s.scan_number,
+          s.scan_mode || 'DAST_ONLY',
+          s.sast_files_scanned ?? 0,
           s.status,
           s.security_score,
           s.security_grade,
