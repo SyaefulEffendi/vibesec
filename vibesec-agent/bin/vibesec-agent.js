@@ -26,7 +26,7 @@ import {
 import { runBfsPreAuthCrawl } from '../src/crawler/bfsPreAuthCrawler.js';
 import { runDomDiffPostAuthCrawl } from '../src/crawler/domDiffPostAuthCrawler.js';
 import { runAllOwaspRules } from '../src/owaspRules/index.js';
-import { runLocalSastScan } from '../src/sast/index.js';
+import { preflightLocalSastFolder, runLocalSastScan } from '../src/sast/index.js';
 
 const AGENT_VERSION = '3.0.0';
 
@@ -35,6 +35,7 @@ function parseArgs(argv) {
     token: null,
     server: process.env.VIBESEC_SERVER_URL || 'http://localhost:4000',
     dir: null,
+    forceDir: false,
     help: false,
   };
 
@@ -42,6 +43,8 @@ function parseArgs(argv) {
     const arg = argv[i];
     if (arg === '--help' || arg === '-h') {
       result.help = true;
+    } else if (arg === '--force-dir') {
+      result.forceDir = true;
     } else if (arg === '--token' || arg === '-t') {
       result.token = argv[i + 1] || null;
       i += 1;
@@ -66,7 +69,7 @@ function parseArgs(argv) {
 function printHelp() {
   printBanner(AGENT_VERSION);
   console.log('Penggunaan:');
-  console.log('  vibesec-agent --token <SESSION_TOKEN> [--dir <FOLDER_PROYEK>] [--server http://localhost:4000]\n');
+  console.log('  vibesec-agent --token <SESSION_TOKEN> [--dir <FOLDER_PROYEK>] [--force-dir] [--server http://localhost:4000]\n');
   console.log('Contoh Pure DAST (Monorepo Lokal):');
   console.log('  npm run agent -- --token VS-7741-K9P\n');
   console.log('Contoh Hybrid DAST + Local SAST (White-Box):');
@@ -250,6 +253,42 @@ async function main() {
 
   logPass(`Target ${targetUrl} aktif`, `(${probe.latencyMs} ms)`);
   emitLog('success', `AGENT_READY, ${targetUrl} listening (${probe.latencyMs} ms)`);
+
+  // 3B. Pra-validasi Folder Local SAST & Kecocokan Proyek vs Target Localhost (Fail-Fast)
+  let sastPreflight = null;
+  if (effectiveProjectDir) {
+    sastPreflight = await preflightLocalSastFolder({
+      projectDir: effectiveProjectDir,
+      targetUrl,
+      forceDir: args.forceDir,
+    });
+
+    if (!sastPreflight.ok) {
+      logError(
+        sastPreflight.error,
+        sastPreflight.code === 'PROJECT_TARGET_MISMATCH'
+          ? 'Perbaiki path --dir agar sesuai aplikasi yang berjalan di localhost, atau tambahkan --force-dir jika memang sengaja beda folder.'
+          : 'Pastikan path --dir mengarah ke folder root proyek web yang valid.'
+      );
+      emitLog('error', `[SAST_GUARD] ${sastPreflight.error}`);
+      socket.emit('agent:status', {
+        status: 'FAILED',
+        errorMessage: sastPreflight.error,
+      });
+      await new Promise((r) => setTimeout(r, 400));
+      socket.disconnect();
+      process.exit(1);
+    }
+
+    logPass(
+      `Folder SAST terverifikasi cocok dengan ${targetUrl}`,
+      `${sastPreflight.validation.detectedStack} (${sastPreflight.files.length} file)`
+    );
+    emitLog(
+      'success',
+      `[SAST_GUARD] Folder cocok dengan target (${sastPreflight.validation.detectedStack}, ${sastPreflight.files.length} file)`
+    );
+  }
 
   // 4. Launch Playwright Chromium
   try {
@@ -524,6 +563,8 @@ async function main() {
 
     sastResult = await runLocalSastScan({
       projectDir: effectiveProjectDir,
+      preloadedValidation: sastPreflight?.validation || null,
+      preloadedFiles: sastPreflight?.files || null,
       onFinding: (finding, owaspCode) => {
         const locationLabel = finding.file_path
           ? ` [${finding.file_path}${finding.line_number ? `:${finding.line_number}` : ''}]`

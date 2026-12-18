@@ -1,8 +1,61 @@
 import { extractOwaspShortCode } from '../owaspRules/findingFactory.js';
 import { runSastAstScanner } from './astScanner.js';
 import { collectProjectSourceFiles, validateProjectFolder } from './folderValidator.js';
+import { verifyProjectMatchesTarget } from './projectMatcher.js';
 import { extractProjectRoutes } from './routeExtractor.js';
 import { runSastSecretScanner } from './secretScanner.js';
+
+/**
+ * Pra-validasi cepat folder Local SAST sebelum Playwright dimulai:
+ * 1. Validasi eksistensi direktori & penanda proyek web.
+ * 2. Verifikasi kecocokan folder (--dir) dengan aplikasi web yang berjalan di targetUrl.
+ */
+export async function preflightLocalSastFolder({
+  projectDir,
+  targetUrl,
+  forceDir = false,
+}) {
+  const validation = await validateProjectFolder(projectDir);
+  if (!validation.valid) {
+    return {
+      ok: false,
+      code: 'INVALID_PROJECT_DIR',
+      error: validation.error,
+    };
+  }
+
+  const files = await collectProjectSourceFiles(validation.resolvedDir);
+
+  if (!forceDir && targetUrl) {
+    const matchRes = await verifyProjectMatchesTarget({
+      targetUrl,
+      resolvedDir: validation.resolvedDir,
+      detectedStack: validation.detectedStack,
+      files,
+    });
+    if (!matchRes.matched) {
+      return {
+        ok: false,
+        code: 'PROJECT_TARGET_MISMATCH',
+        error: matchRes.reason,
+        details: matchRes.details || null,
+      };
+    }
+    return {
+      ok: true,
+      validation,
+      files,
+      matchReason: matchRes.reason,
+    };
+  }
+
+  return {
+    ok: true,
+    validation,
+    files,
+    matchReason: forceDir ? 'Verifikasi kecocokan folder dilewati (--force-dir).' : 'OK',
+  };
+}
 
 /**
  * Orkestrator Local SAST / White-Box Code Analysis (v3.0.0 — Zero-Upload Privacy).
@@ -11,11 +64,13 @@ import { runSastSecretScanner } from './secretScanner.js';
  */
 export async function runLocalSastScan({
   projectDir,
+  preloadedValidation = null,
+  preloadedFiles = null,
   onFinding,
   onLog,
 }) {
   const startedAt = Date.now();
-  const validation = await validateProjectFolder(projectDir);
+  const validation = preloadedValidation || (await validateProjectFolder(projectDir));
 
   if (!validation.valid) {
     onLog?.({ level: 'warn', message: `SAST dilewati: ${validation.error}` });
@@ -35,7 +90,7 @@ export async function runLocalSastScan({
     message: `Local SAST: memindai "${validation.resolvedDir}" (stack: ${validation.detectedStack})...`,
   });
 
-  const files = await collectProjectSourceFiles(validation.resolvedDir);
+  const files = preloadedFiles || (await collectProjectSourceFiles(validation.resolvedDir));
   const routes = extractProjectRoutes(files);
 
   const allSastFindings = [];
