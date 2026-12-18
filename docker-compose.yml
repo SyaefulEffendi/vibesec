@@ -15,7 +15,7 @@ services:
   vibesec-db:
     image: mysql:8.4
     container_name: vibesec-db
-    restart: unless-stopped
+    restart: always
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-vibesec_root_2026}
       MYSQL_DATABASE: ${MYSQL_DATABASE:-vibesec_db}
@@ -41,7 +41,7 @@ services:
       context: ./vibesec-server
       dockerfile: Dockerfile
     container_name: vibesec-server
-    restart: unless-stopped
+    restart: always
     depends_on:
       vibesec-db:
         condition: service_healthy
@@ -74,7 +74,7 @@ services:
       context: ./vibesec-web
       dockerfile: Dockerfile
     container_name: vibesec-web
-    restart: unless-stopped
+    restart: always
     depends_on:
       vibesec-server:
         condition: service_healthy
