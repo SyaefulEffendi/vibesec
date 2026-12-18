@@ -6,6 +6,7 @@ import { enrichFindingsWithRemediation } from '../services/geminiRemediation.js'
 import { calculateSecurityScore } from '../services/scoreCalculator.js';
 import { sendError, sendSuccess } from '../utils/apiResponse.js';
 import { validateLocalhostUrl } from '../utils/localhostValidator.js';
+import { pickNativeProjectFolder } from '../utils/nativeFolderPicker.js';
 import {
   broadcastScanCancelled,
   getLiveRoomSnapshot,
@@ -19,12 +20,16 @@ function isRemoteAgentMode() {
   return process.env.REMOTE_AGENT_MODE === 'true' || process.env.NODE_ENV === 'production';
 }
 
-function buildAgentCommands(sessionToken, localFolderPath = null) {
+function buildAgentCommands(sessionToken, localFolderPath = null, scanMode = 'DAST_ONLY') {
   const publicServer = (process.env.PUBLIC_SERVER_URL || '').trim().replace(/\/+$/, '');
   const serverFlag =
     publicServer && publicServer !== 'http://localhost:4000' ? ` --server ${publicServer}` : '';
   const cleanedDir = localFolderPath ? String(localFolderPath).trim().replace(/"/g, '\\"') : '';
-  const dirFlag = cleanedDir ? ` --dir "${cleanedDir}"` : '';
+  const dirFlag = cleanedDir
+    ? ` --dir "${cleanedDir}"`
+    : scanMode === 'HYBRID_DAST_SAST'
+      ? ' --pick-dir'
+      : '';
   return {
     npxCommand: `npx vibesec-agent --token ${sessionToken}${dirFlag}${serverFlag}`,
     localCommand: `npm run agent -- --token ${sessionToken}${dirFlag}${serverFlag}`,
@@ -81,6 +86,55 @@ async function probeLocalTcpPort(hostname, port, timeoutMs = 2000) {
     return await Promise.any(candidates.map((h) => probeSingleHost(h, port, timeoutMs)));
   } catch {
     return { reachable: false, latencyMs: null };
+  }
+}
+
+/**
+ * POST /api/scans/pick-local-folder
+ * Membuka dialog pemilihan folder OS langsung jika vibesec-server berjalan lokal di laptop pengguna,
+ * atau mengarahkan ke dialog File Explorer milik vibesec-agent (--pick-dir) saat berjalan di Docker/VPS.
+ */
+export async function pickLocalProjectFolder(_req, res, next) {
+  try {
+    if (isRemoteAgentMode()) {
+      return sendSuccess(res, {
+        message:
+          'Server berjalan di mode Docker/VPS. Pemilihan folder melalui File Explorer akan dibuka otomatis oleh vibesec-agent (--pick-dir) di laptopmu.',
+        data: {
+          mode: 'AGENT_PICKER',
+          supportedOnServer: false,
+          cancelled: false,
+          path: null,
+        },
+      });
+    }
+
+    const result = await pickNativeProjectFolder();
+    if (!result.ok) {
+      return sendSuccess(res, {
+        message: result.error || 'Dialog folder tidak tersedia di server, gunakan dialog agent (--pick-dir).',
+        data: {
+          mode: 'AGENT_PICKER',
+          supportedOnServer: false,
+          cancelled: false,
+          path: null,
+        },
+      });
+    }
+
+    return sendSuccess(res, {
+      message: result.cancelled
+        ? 'Pemilihan folder dibatalkan.'
+        : 'Folder proyek lokal berhasil dipilih.',
+      data: {
+        mode: 'LOCAL_SERVER',
+        supportedOnServer: true,
+        cancelled: Boolean(result.cancelled),
+        path: result.path || null,
+      },
+    });
+  } catch (err) {
+    return next(err);
   }
 }
 
@@ -148,7 +202,9 @@ export async function createScanSession(req, res, next) {
     const rawFolderPath =
       req.body?.localFolderPath ?? req.body?.local_folder_path ?? options?.localFolderPath ?? '';
     const trimmedFolderPath = String(rawFolderPath || '').trim().slice(0, 500) || null;
-    const requestedHybrid = rawScanMode === 'HYBRID_DAST_SAST' || Boolean(trimmedFolderPath);
+    const pickFolderViaAgent = Boolean(req.body?.pickFolderViaAgent ?? options?.pickFolderViaAgent);
+    const requestedHybrid =
+      rawScanMode === 'HYBRID_DAST_SAST' || Boolean(trimmedFolderPath) || pickFolderViaAgent;
 
     let project = null;
 
@@ -220,9 +276,11 @@ export async function createScanSession(req, res, next) {
       }
     }
 
-    const effectiveFolderPath = requestedHybrid
-      ? trimmedFolderPath || project.local_folder_path || null
-      : null;
+    const effectiveFolderPath = !requestedHybrid
+      ? null
+      : pickFolderViaAgent
+        ? null
+        : trimmedFolderPath || project.local_folder_path || null;
     const scanMode = requestedHybrid ? 'HYBRID_DAST_SAST' : 'DAST_ONLY';
 
     const lastScan = await prisma.scanSession.findFirst({
@@ -242,6 +300,7 @@ export async function createScanSession(req, res, next) {
       skipPostAuth: Boolean(options.skipPostAuth),
       scanMode,
       localFolderPath: effectiveFolderPath,
+      pickFolderViaAgent: Boolean(pickFolderViaAgent || (scanMode === 'HYBRID_DAST_SAST' && !effectiveFolderPath)),
     };
 
     const session = await prisma.scanSession.create({
@@ -258,7 +317,11 @@ export async function createScanSession(req, res, next) {
 
     // Simpan opsi runtime untuk sesi WebSocket ini
     setSessionOptions(sessionToken, normalizedOptions);
-    const { npxCommand, localCommand } = buildAgentCommands(sessionToken, effectiveFolderPath);
+    const { npxCommand, localCommand } = buildAgentCommands(
+      sessionToken,
+      effectiveFolderPath,
+      scanMode
+    );
 
     return sendSuccess(res, {
       status: 201,
@@ -363,9 +426,16 @@ export async function getScanSession(req, res, next) {
 
     const live = getLiveRoomSnapshot(session.session_token);
     const scoreBreakdown = calculateSecurityScore(session.findings);
+    const useAgentPicker = Boolean(live?.options?.pickFolderViaAgent);
     const commandDir =
-      session.scan_mode === 'HYBRID_DAST_SAST' ? session.project.local_folder_path : null;
-    const { npxCommand, localCommand } = buildAgentCommands(session.session_token, commandDir);
+      session.scan_mode === 'HYBRID_DAST_SAST' && !useAgentPicker
+        ? live?.localFolderPath ?? session.project.local_folder_path
+        : null;
+    const { npxCommand, localCommand } = buildAgentCommands(
+      session.session_token,
+      commandDir,
+      session.scan_mode
+    );
 
     return sendSuccess(res, {
       message: 'Detail sesi pemindaian berhasil diambil.',

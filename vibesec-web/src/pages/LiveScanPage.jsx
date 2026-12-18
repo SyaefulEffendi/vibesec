@@ -474,8 +474,10 @@ export default function LiveScanPage() {
                       Biarkan terminal terbuka sampai laporan selesai
                     </p>
                     <p className="mt-0.5 text-[13px] text-[#5C5E6B]">
-                      Kamu akan diminta login manual di jendela Chromium setelah halaman publik
-                      selesai diperiksa.
+                      {session.scanMode === 'HYBRID_DAST_SAST' &&
+                      (displayCommand || '').includes('--pick-dir')
+                        ? 'Begitu perintah dijalankan, jendela File Explorer akan otomatis terbuka di laptopmu untuk memilih folder proyek lokal — lalu kamu juga akan diminta login manual jika diperlukan.'
+                        : 'Kamu akan diminta login manual di jendela Chromium setelah halaman publik selesai diperiksa.'}
                     </p>
                   </div>
                 </li>

@@ -27,6 +27,7 @@ import { runBfsPreAuthCrawl } from '../src/crawler/bfsPreAuthCrawler.js';
 import { runDomDiffPostAuthCrawl } from '../src/crawler/domDiffPostAuthCrawler.js';
 import { runAllOwaspRules } from '../src/owaspRules/index.js';
 import { preflightLocalSastFolder, runLocalSastScan } from '../src/sast/index.js';
+import { pickNativeProjectFolder } from '../src/utils/nativeFolderPicker.js';
 
 const AGENT_VERSION = '3.0.0';
 
@@ -35,6 +36,7 @@ function parseArgs(argv) {
     token: null,
     server: process.env.VIBESEC_SERVER_URL || 'http://localhost:4000',
     dir: null,
+    pickDir: false,
     forceDir: false,
     help: false,
   };
@@ -43,6 +45,8 @@ function parseArgs(argv) {
     const arg = argv[i];
     if (arg === '--help' || arg === '-h') {
       result.help = true;
+    } else if (arg === '--pick-dir') {
+      result.pickDir = true;
     } else if (arg === '--force-dir') {
       result.forceDir = true;
     } else if (arg === '--token' || arg === '-t') {
@@ -69,7 +73,7 @@ function parseArgs(argv) {
 function printHelp() {
   printBanner(AGENT_VERSION);
   console.log('Penggunaan:');
-  console.log('  vibesec-agent --token <SESSION_TOKEN> [--dir <FOLDER_PROYEK>] [--force-dir] [--server http://localhost:4000]\n');
+  console.log('  vibesec-agent --token <SESSION_TOKEN> [--dir <FOLDER_PROYEK> | --pick-dir] [--force-dir] [--server http://localhost:4000]\n');
   console.log('Contoh Pure DAST (Monorepo Lokal):');
   console.log('  npm run agent -- --token VS-7741-K9P\n');
   console.log('Contoh Hybrid DAST + Local SAST (White-Box):');
@@ -214,12 +218,12 @@ async function main() {
 
   const scanStartedAt = Date.now();
   const { targetUrl, options = {}, localFolderPath = null, scanMode: requestedScanMode = 'DAST_ONLY' } = handshake;
-  const effectiveProjectDir = args.dir || localFolderPath || null;
+  let effectiveProjectDir = args.dir || localFolderPath || null;
   logPass(`Terhubung ke ${args.server}, room ${args.token}`);
   if (effectiveProjectDir) {
     logPass('Mode Hybrid (DAST + Local SAST) aktif', `folder: ${effectiveProjectDir}`);
-  } else if (requestedScanMode === 'HYBRID_DAST_SAST') {
-    logInfo('SAST', 'Mode Hybrid diminta tanpa folder lokal (--dir). Menjalankan Pure DAST.');
+  } else if (args.pickDir || requestedScanMode === 'HYBRID_DAST_SAST') {
+    logInfo('SAST', 'Mode Hybrid aktif — dialog pemilihan folder OS akan dibuka setelah cek port.');
   }
 
   // 2. Origin Guard Strict Localhost Check (FR-CONN-01)
@@ -253,6 +257,36 @@ async function main() {
 
   logPass(`Target ${targetUrl} aktif`, `(${probe.latencyMs} ms)`);
   emitLog('success', `AGENT_READY, ${targetUrl} listening (${probe.latencyMs} ms)`);
+
+  // 3A. Jika mode Hybrid tanpa --dir atau eksplisit --pick-dir, buka dialog File Explorer bawaan OS
+  if (!effectiveProjectDir && (args.pickDir || requestedScanMode === 'HYBRID_DAST_SAST')) {
+    logPause(
+      'Membuka jendela File Explorer untuk memilih folder proyek lokal...',
+      'Klik masuk ke folder proyekmu lalu tekan tombol Open / Pilih.'
+    );
+    emitLog('info', '[SAST] Menunggu pengguna memilih folder proyek lokal pada dialog File Explorer...');
+
+    const pickRes = await pickNativeProjectFolder();
+    if (!pickRes.ok || pickRes.cancelled || !pickRes.path) {
+      const errMsg = pickRes.cancelled
+        ? 'Pemilihan folder proyek lokal dibatalkan oleh pengguna.'
+        : pickRes.error || 'Gagal memilih folder proyek lokal.';
+      logError(errMsg, 'Kuota harian tidak terpotong. Jalankan ulang atau isi --dir "<path>".');
+      emitLog('error', `[SAST] ${errMsg}`);
+      socket.emit('agent:status', {
+        status: 'FAILED',
+        errorMessage: errMsg,
+      });
+      await new Promise((r) => setTimeout(r, 400));
+      socket.disconnect();
+      process.exit(1);
+    }
+
+    effectiveProjectDir = pickRes.path;
+    logPass('Folder proyek dipilih dari File Explorer', effectiveProjectDir);
+    emitLog('success', `[SAST] Folder dipilih: ${effectiveProjectDir}`);
+    socket.emit('agent:status', { localFolderPath: effectiveProjectDir });
+  }
 
   // 3B. Pra-validasi Folder Local SAST & Kecocokan Proyek vs Target Localhost (Fail-Fast)
   let sastPreflight = null;

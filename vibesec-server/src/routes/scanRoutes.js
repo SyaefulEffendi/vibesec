@@ -4,6 +4,7 @@ import {
   checkLocalTarget,
   createScanSession,
   getScanSession,
+  pickLocalProjectFolder,
   retryGeminiRemediation,
   trackPromptCopy,
 } from '../controllers/scanController.js';
@@ -13,6 +14,7 @@ import { requireScanQuota } from '../middlewares/quotaMiddleware.js';
 const scanRouter = Router();
 
 scanRouter.use(requireAuth);
+scanRouter.post('/pick-local-folder', pickLocalProjectFolder);
 scanRouter.post('/check-target', checkLocalTarget);
 scanRouter.post('/', requireScanQuota, createScanSession);
 scanRouter.get('/:id', getScanSession);

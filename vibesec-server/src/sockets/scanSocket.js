@@ -453,7 +453,7 @@ export function initScanSocket(io) {
           primaryPort: session.project.primary_port,
           scanMode: session.scan_mode || 'DAST_ONLY',
           localFolderPath:
-            session.scan_mode === 'HYBRID_DAST_SAST'
+            session.scan_mode === 'HYBRID_DAST_SAST' && !state.options?.pickFolderViaAgent
               ? state.localFolderPath || session.project.local_folder_path || null
               : null,
           options: state.options,
@@ -509,6 +509,17 @@ export function initScanSocket(io) {
             await prisma.project.update({
               where: { id: socket.data.projectId },
               data: { detected_stack: stack },
+            });
+          }
+        }
+
+        if (payload.localFolderPath && typeof payload.localFolderPath === 'string') {
+          const pickedPath = payload.localFolderPath.trim().slice(0, 500);
+          if (pickedPath) {
+            state.localFolderPath = pickedPath;
+            await prisma.project.update({
+              where: { id: socket.data.projectId },
+              data: { local_folder_path: pickedPath },
             });
           }
         }

@@ -6,7 +6,9 @@ import {
   Check,
   Clock,
   FolderCode,
+  FolderOpen,
   Globe,
+  Loader2,
   RefreshCw,
   ShieldCheck,
   X,
@@ -55,6 +57,9 @@ export function ScanSetupForm({
       : 'DAST_ONLY'
   );
   const [localFolderPath, setLocalFolderPath] = useState(initialLocalFolderPath);
+  const [pickingFolder, setPickingFolder] = useState(false);
+  const [pickViaAgent, setPickViaAgent] = useState(false);
+  const [pickerNotice, setPickerNotice] = useState('');
 
   const [options, setOptions] = useState({
     backendPortSniffer: true,
@@ -156,6 +161,40 @@ export function ScanSetupForm({
     });
   }
 
+  async function handlePickFolder() {
+    setPickingFolder(true);
+    setPickerNotice('');
+    try {
+      const { data } = await apiClient.post('/scans/pick-local-folder');
+      const res = data?.data || {};
+      if (res.mode === 'LOCAL_SERVER') {
+        if (res.path) {
+          setLocalFolderPath(res.path);
+          setPickViaAgent(false);
+          setPickerNotice(`Folder dipilih: ${res.path}`);
+        } else if (res.cancelled) {
+          setPickerNotice('Pemilihan folder dibatalkan.');
+        }
+      } else {
+        // Docker / VPS mode: browser sandbox melarang akses path absolut OS,
+        // sehingga dialog File Explorer dibuka langsung oleh vibesec-agent (--pick-dir).
+        setLocalFolderPath('');
+        setPickViaAgent(true);
+        setPickerNotice(
+          'Mode Dialog Explorer Agent aktif (--pick-dir): jendela File Explorer akan otomatis terbuka di laptopmu begitu vibesec-agent dijalankan — tinggal klik foldernya tanpa salin path manual!'
+        );
+      }
+    } catch {
+      setLocalFolderPath('');
+      setPickViaAgent(true);
+      setPickerNotice(
+        'Mode Dialog Explorer Agent aktif (--pick-dir): jendela File Explorer akan otomatis terbuka di laptopmu saat vibesec-agent dijalankan.'
+      );
+    } finally {
+      setPickingFolder(false);
+    }
+  }
+
   async function handleSubmit(e) {
     e.preventDefault();
     setSubmitError('');
@@ -182,7 +221,11 @@ export function ScanSetupForm({
         targetUrl: urlValidation.normalizedUrl,
         scanMode,
         localFolderPath:
-          scanMode === 'HYBRID_DAST_SAST' ? localFolderPath.trim() || null : null,
+          scanMode === 'HYBRID_DAST_SAST' && !pickViaAgent
+            ? localFolderPath.trim() || null
+            : null,
+        pickFolderViaAgent:
+          scanMode === 'HYBRID_DAST_SAST' && (pickViaAgent || !localFolderPath.trim()),
         options,
       });
 
@@ -544,16 +587,65 @@ export function ScanSetupForm({
               </span>
             </div>
 
-            <input
-              id="scan-local-folder"
-              name="localFolderPath"
-              type="text"
-              value={localFolderPath}
-              onChange={(e) => setLocalFolderPath(e.target.value)}
-              placeholder="Contoh: ./vulnerable-test-app atau E:\Projects\aplikasi-saya"
-              spellCheck={false}
-              className="min-h-[46px] w-full rounded-[10px] border-2 border-[#191A23] bg-white px-3.5 py-2.5 font-mono text-[13px] text-[#191A23] placeholder:text-[#9A9CA8] focus:shadow-[3px_3px_0px_0px_#6C5CE7]"
-            />
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <input
+                id="scan-local-folder"
+                name="localFolderPath"
+                type="text"
+                value={localFolderPath}
+                onChange={(e) => {
+                  setLocalFolderPath(e.target.value);
+                  if (e.target.value.trim()) {
+                    setPickViaAgent(false);
+                    setPickerNotice('');
+                  }
+                }}
+                placeholder={
+                  pickViaAgent
+                    ? 'Akan dipilih via jendela File Explorer saat agent dijalankan (--pick-dir)'
+                    : 'Klik tombol Pilih Folder di kanan, atau tempel path proyek...'
+                }
+                spellCheck={false}
+                className="min-h-[46px] min-w-0 flex-1 rounded-[10px] border-2 border-[#191A23] bg-white px-3.5 py-2.5 font-mono text-[13px] text-[#191A23] placeholder:text-[#9A9CA8] focus:shadow-[3px_3px_0px_0px_#6C5CE7]"
+              />
+
+              <button
+                type="button"
+                disabled={pickingFolder}
+                onClick={handlePickFolder}
+                title="Buka File Explorer untuk memilih folder proyek lokal"
+                aria-label="Pilih folder proyek lokal"
+                className={`inline-flex min-h-[46px] shrink-0 items-center justify-center gap-2 rounded-[10px] border-2 border-[#191A23] px-4 py-2.5 text-[13px] font-bold transition-all cursor-pointer disabled:opacity-60 ${
+                  pickViaAgent
+                    ? 'bg-[#6C5CE7] text-white shadow-[3px_3px_0px_0px_#191A23]'
+                    : 'bg-[#B9FF66] text-[#191A23] shadow-[3px_3px_0px_0px_#191A23] hover:brightness-95'
+                }`}
+              >
+                {pickingFolder ? (
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                ) : (
+                  <FolderOpen className="h-4 w-4" aria-hidden="true" />
+                )}
+                <span>
+                  {pickingFolder
+                    ? 'Membuka...'
+                    : pickViaAgent
+                      ? 'Via Dialog Explorer ✓'
+                      : 'Pilih Folder'}
+                </span>
+              </button>
+            </div>
+
+            {pickerNotice && (
+              <div
+                role="status"
+                aria-live="polite"
+                className="flex items-start gap-2 rounded-[10px] border-[1.5px] border-[#191A23] bg-[#B9FF66]/45 px-3 py-2 text-[12px] font-medium text-[#191A23]"
+              >
+                <FolderOpen className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>{pickerNotice}</span>
+              </div>
+            )}
 
             <p className="flex items-start gap-1.5 text-[11.5px] leading-relaxed text-[#5C5E6B]">
               <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#191A23]" aria-hidden="true" />
@@ -561,8 +653,8 @@ export function ScanSetupForm({
                 Kode hanya dibaca lokal oleh <code className="font-mono text-[#191A23]">vibesec-agent</code>{' '}
                 di laptopmu (<code className="font-mono">node_modules</code>, <code className="font-mono">vendor</code>,{' '}
                 <code className="font-mono">.git</code> otomatis dilewati). Hanya ±4 baris kode
-                tersensor yang dikirim untuk AI Fix Prompt. Boleh dikosongkan lalu diisi lewat flag{' '}
-                <code className="font-mono text-[#191A23]">--dir</code> di terminal.
+                tersensor yang dikirim untuk AI Fix Prompt. Klik <strong>Pilih Folder</strong> atau
+                kosongkan kolom agar jendela File Explorer otomatis terbuka saat agent berjalan.
               </span>
             </p>
           </div>
