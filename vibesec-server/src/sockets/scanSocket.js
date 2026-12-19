@@ -65,6 +65,7 @@ function getOrCreateRoomState(sessionToken) {
       localFolderPath: null,
       detectedStack: null,
       sastFilesScanned: 0,
+      precomputedSast: null,
       agentSocketId: null,
       agentConnected: false,
       agentVersion: null,
@@ -149,16 +150,28 @@ async function authenticateDashboardSocket(token) {
 
 export function setSessionOptions(sessionToken, options) {
   const state = getOrCreateRoomState(sessionToken);
-  state.options = { ...state.options, ...options };
-  if (options.scanMode && ALLOWED_SCAN_MODES.has(options.scanMode)) {
-    state.scanMode = options.scanMode;
+  const { precomputedSast = null, ...publicOptions } = options || {};
+  state.options = { ...state.options, ...publicOptions };
+  if (publicOptions.scanMode && ALLOWED_SCAN_MODES.has(publicOptions.scanMode)) {
+    state.scanMode = publicOptions.scanMode;
   }
-  if (options.localFolderPath !== undefined) {
-    state.localFolderPath = options.localFolderPath || null;
+  if (publicOptions.localFolderPath !== undefined) {
+    state.localFolderPath = publicOptions.localFolderPath || null;
+  }
+  if (precomputedSast && Array.isArray(precomputedSast.findings)) {
+    state.precomputedSast = precomputedSast;
+    state.detectedStack = precomputedSast.detectedStack || state.detectedStack;
+    state.sastFilesScanned = precomputedSast.filesScanned || 0;
   }
   appendRoomLog(state, {
     level: 'system',
-    message: `ws:room ${sessionToken} dibuat (${state.scanMode === 'HYBRID_DAST_SAST' ? 'Hybrid DAST + Local SAST' : 'Pure DAST'}) — menunggu local agent`,
+    message: `ws:room ${sessionToken} dibuat (${
+      state.precomputedSast
+        ? `Hybrid · Browser SAST siap (${state.precomputedSast.filesScanned} file)`
+        : state.scanMode === 'HYBRID_DAST_SAST'
+          ? 'Hybrid DAST + Local SAST'
+          : 'Pure DAST'
+    }) — menunggu local agent`,
   });
 }
 
@@ -171,6 +184,8 @@ export function getLiveRoomSnapshot(sessionToken) {
     localFolderPath: state.localFolderPath,
     detectedStack: state.detectedStack,
     sastFilesScanned: state.sastFilesScanned,
+    hasPrecomputedSast: Boolean(state.precomputedSast),
+    precomputedFolderName: state.precomputedSast?.folderName || null,
     agentConnected: state.agentConnected,
     agentVersion: state.agentVersion,
     agentDisconnectedAt: state.agentDisconnectedAt,
@@ -453,9 +468,20 @@ export function initScanSocket(io) {
           primaryPort: session.project.primary_port,
           scanMode: session.scan_mode || 'DAST_ONLY',
           localFolderPath:
-            session.scan_mode === 'HYBRID_DAST_SAST' && !state.options?.pickFolderViaAgent
+            session.scan_mode === 'HYBRID_DAST_SAST' &&
+            !state.options?.pickFolderViaAgent &&
+            !state.precomputedSast
               ? state.localFolderPath || session.project.local_folder_path || null
               : null,
+          precomputedSastFingerprint: state.precomputedSast?.fingerprint || null,
+          precomputedSastMeta: state.precomputedSast
+            ? {
+                folderName: state.precomputedSast.folderName,
+                detectedStack: state.precomputedSast.detectedStack,
+                filesScanned: state.precomputedSast.filesScanned,
+                findingsCount: state.precomputedSast.findings.length,
+              }
+            : null,
           options: state.options,
         };
 
@@ -622,7 +648,14 @@ export function initScanSocket(io) {
         }
 
         const rawFindings = Array.isArray(payload.findings) ? payload.findings : [];
-        const sanitizedFindings = rawFindings
+        const agentAlreadyHasSast = rawFindings.some(
+          (f) => f && (f.detection_source === 'SAST' || String(f.rule_code || '').startsWith('SAST_'))
+        );
+        const mergedRawFindings =
+          !agentAlreadyHasSast && state.precomputedSast?.findings?.length
+            ? [...rawFindings, ...state.precomputedSast.findings]
+            : rawFindings;
+        const sanitizedFindings = mergedRawFindings
           .filter(
             (f) =>
               f &&
@@ -663,12 +696,22 @@ export function initScanSocket(io) {
             : session.scan_mode || 'DAST_ONLY';
         const sastFilesScanned = Math.max(
           0,
-          Math.round(Number(payload.sastFilesScanned ?? state.sastFilesScanned ?? 0))
+          Math.round(
+            Number(
+              payload.sastFilesScanned ||
+                state.precomputedSast?.filesScanned ||
+                state.sastFilesScanned ||
+                0
+            )
+          )
         );
         const detectedStack =
           typeof payload.detectedStack === 'string' && payload.detectedStack.trim()
             ? payload.detectedStack.trim().slice(0, 100)
-            : session.project.detected_stack || state.detectedStack || null;
+            : state.precomputedSast?.detectedStack ||
+              session.project.detected_stack ||
+              state.detectedStack ||
+              null;
 
         state.scanMode = finalScanMode;
         state.sastFilesScanned = sastFilesScanned;

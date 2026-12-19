@@ -361,11 +361,14 @@ export default function LiveScanPage() {
               <p className="mt-1 text-[14px] text-[#5C5E6B]">
                 <strong className="text-[#191A23]">{project.projectName}</strong>, target{' '}
                 <code className="font-mono text-[#191A23]">{project.targetUrl}</code>
-                {session.scanMode === 'HYBRID_DAST_SAST' && project.localFolderPath ? (
+                {session.scanMode === 'HYBRID_DAST_SAST' &&
+                (project.localFolderPath || liveState?.precomputedFolderName) ? (
                   <>
                     {' '}
                     · folder SAST{' '}
-                    <code className="font-mono text-[#191A23]">{project.localFolderPath}</code>
+                    <code className="font-mono text-[#191A23]">
+                      {liveState?.precomputedFolderName || project.localFolderPath}
+                    </code>
                   </>
                 ) : null}
                 . Scan mulai otomatis begitu agent bergabung.

@@ -27,6 +27,7 @@ import { runBfsPreAuthCrawl } from '../src/crawler/bfsPreAuthCrawler.js';
 import { runDomDiffPostAuthCrawl } from '../src/crawler/domDiffPostAuthCrawler.js';
 import { runAllOwaspRules } from '../src/owaspRules/index.js';
 import { preflightLocalSastFolder, runLocalSastScan } from '../src/sast/index.js';
+import { verifyFingerprintMatchesTarget } from '../src/sast/projectMatcher.js';
 import { pickNativeProjectFolder } from '../src/utils/nativeFolderPicker.js';
 
 const AGENT_VERSION = '3.0.0';
@@ -217,11 +218,24 @@ async function main() {
   }
 
   const scanStartedAt = Date.now();
-  const { targetUrl, options = {}, localFolderPath = null, scanMode: requestedScanMode = 'DAST_ONLY' } = handshake;
+  const {
+    targetUrl,
+    options = {},
+    localFolderPath = null,
+    scanMode: requestedScanMode = 'DAST_ONLY',
+    precomputedSastFingerprint = null,
+    precomputedSastMeta = null,
+  } = handshake;
   let effectiveProjectDir = args.dir || localFolderPath || null;
+  const hasBrowserPrecomputedSast = Boolean(precomputedSastMeta && !args.dir && !localFolderPath);
   logPass(`Terhubung ke ${args.server}, room ${args.token}`);
   if (effectiveProjectDir) {
     logPass('Mode Hybrid (DAST + Local SAST) aktif', `folder: ${effectiveProjectDir}`);
+  } else if (hasBrowserPrecomputedSast) {
+    logPass(
+      'Mode Hybrid (DAST + Browser Local SAST) aktif',
+      `${precomputedSastMeta.folderName} (${precomputedSastMeta.filesScanned} file · ${precomputedSastMeta.detectedStack})`
+    );
   } else if (args.pickDir || requestedScanMode === 'HYBRID_DAST_SAST') {
     logInfo('SAST', 'Mode Hybrid aktif — dialog pemilihan folder OS akan dibuka setelah cek port.');
   }
@@ -258,8 +272,12 @@ async function main() {
   logPass(`Target ${targetUrl} aktif`, `(${probe.latencyMs} ms)`);
   emitLog('success', `AGENT_READY, ${targetUrl} listening (${probe.latencyMs} ms)`);
 
-  // 3A. Jika mode Hybrid tanpa --dir atau eksplisit --pick-dir, buka dialog File Explorer bawaan OS
-  if (!effectiveProjectDir && (args.pickDir || requestedScanMode === 'HYBRID_DAST_SAST')) {
+  // 3A. Jika mode Hybrid tanpa --dir & tanpa browser precomputed SAST, buka dialog File Explorer bawaan OS
+  if (
+    !effectiveProjectDir &&
+    !hasBrowserPrecomputedSast &&
+    (args.pickDir || requestedScanMode === 'HYBRID_DAST_SAST')
+  ) {
     logPause(
       'Membuka jendela File Explorer untuk memilih folder proyek lokal...',
       'Klik masuk ke folder proyekmu lalu tekan tombol Open / Pilih.'
@@ -290,7 +308,34 @@ async function main() {
 
   // 3B. Pra-validasi Folder Local SAST & Kecocokan Proyek vs Target Localhost (Fail-Fast)
   let sastPreflight = null;
-  if (effectiveProjectDir) {
+  if (hasBrowserPrecomputedSast && precomputedSastFingerprint && !args.forceDir) {
+    const matchRes = await verifyFingerprintMatchesTarget({
+      targetUrl,
+      fingerprint: precomputedSastFingerprint,
+    });
+    if (!matchRes.matched) {
+      logError(
+        matchRes.reason,
+        'Pilih kembali folder proyek yang sesuai di halaman Audit Baru, atau tambahkan --force-dir jika memang sengaja beda folder.'
+      );
+      emitLog('error', `[SAST_GUARD] ${matchRes.reason}`);
+      socket.emit('agent:status', {
+        status: 'FAILED',
+        errorMessage: matchRes.reason,
+      });
+      await new Promise((r) => setTimeout(r, 400));
+      socket.disconnect();
+      process.exit(1);
+    }
+    logPass(
+      `Folder SAST dari browser ("${precomputedSastMeta.folderName}") cocok dengan ${targetUrl}`,
+      `${precomputedSastMeta.detectedStack} (${precomputedSastMeta.filesScanned} file)`
+    );
+    emitLog(
+      'success',
+      `[SAST_GUARD] Folder SAST dari browser cocok dengan target (${precomputedSastMeta.detectedStack})`
+    );
+  } else if (effectiveProjectDir) {
     sastPreflight = await preflightLocalSastFolder({
       projectDir: effectiveProjectDir,
       targetUrl,
@@ -665,7 +710,21 @@ async function main() {
   }
 
   // === FASE 4: PENGIRIMAN HASIL TERSTRUKTUR KE SERVER & PENYUSUNAN LAPORAN ===
-  const finalScanMode = sastResult?.ok ? 'HYBRID_DAST_SAST' : 'DAST_ONLY';
+  if (hasBrowserPrecomputedSast && !sastResult) {
+    socket.emit('agent:status', {
+      status: 'SCANNING_SAST',
+      detectedStack: precomputedSastMeta.detectedStack,
+      sastFilesScanned: precomputedSastMeta.filesScanned,
+      progress: {
+        sast: {
+          status: 'done',
+          detail: `${precomputedSastMeta.filesScanned} file dipindai lokal di browser (${precomputedSastMeta.detectedStack})`,
+        },
+      },
+    });
+  }
+  const finalScanMode =
+    sastResult?.ok || hasBrowserPrecomputedSast ? 'HYBRID_DAST_SAST' : 'DAST_ONLY';
   logPhaseHeader('Fase 4', 'Penyusunan Laporan & Skor Keamanan');
   socket.emit('agent:status', {
     status: 'GENERATING_REPORT',

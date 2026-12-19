@@ -295,16 +295,23 @@ async function collectFolderFingerprint(resolvedDir, files, detectedStack) {
 }
 
 /**
- * Memverifikasi apakah folder proyek lokal (--dir) benar-benar cocok dengan aplikasi web
- * yang sedang berjalan pada targetUrl (mencegah audit SAST lintas-proyek yang tidak nyambung).
+ * Memverifikasi kecocokan fingerprint folder (baik dari disk maupun dari browser Zero-Upload SAST)
+ * terhadap aplikasi web yang sedang berjalan pada targetUrl.
  */
-export async function verifyProjectMatchesTarget({
+export async function verifyFingerprintMatchesTarget({
   targetUrl,
-  resolvedDir,
-  detectedStack,
-  files,
+  fingerprint,
+  resolvedDir = null,
+  files = [],
 }) {
-  const folderName = path.basename(resolvedDir);
+  const fp = fingerprint || {};
+  const folderName = fp.folderName || (resolvedDir ? path.basename(resolvedDir) : 'folder-proyek');
+  const detectedStack = fp.detectedStack || 'Web Project';
+  const staticTitles = Array.isArray(fp.staticTitles) ? fp.staticTitles : [];
+  const indexHtmlTitles = Array.isArray(fp.indexHtmlTitles) ? fp.indexHtmlTitles : [];
+  const appNames = Array.isArray(fp.appNames) ? fp.appNames : [folderName];
+  const relPathsLower = Array.isArray(fp.relPathsLower) ? fp.relPathsLower : [];
+
   let targetPort = null;
   try {
     const parsed = new URL(targetUrl);
@@ -313,14 +320,13 @@ export async function verifyProjectMatchesTarget({
     targetPort = null;
   }
 
-  const [live, processProjectDir, fp] = await Promise.all([
+  const [live, processProjectDir] = await Promise.all([
     inspectLiveTarget(targetUrl).catch(() => null),
-    inspectListeningProcessPath(targetPort),
-    collectFolderFingerprint(resolvedDir, files, detectedStack),
+    resolvedDir ? inspectListeningProcessPath(targetPort) : Promise.resolve(null),
   ]);
 
-  // 1. Cek OS Listening Process Path (jika eksplisit menunjuk folder proyek lain)
-  if (processProjectDir && !isSameOrNestedPath(processProjectDir, resolvedDir)) {
+  // 1. Cek OS Listening Process Path (jika resolvedDir lokal tersedia & proses eksplisit menunjuk folder proyek lain)
+  if (resolvedDir && processProjectDir && !isSameOrNestedPath(processProjectDir, resolvedDir)) {
     return {
       matched: false,
       reason: `Folder SAST tidak cocok dengan target ${targetUrl}! Server pada port ${targetPort} berjalan dari "${processProjectDir}", sedangkan folder --dir mengarah ke "${resolvedDir}".`,
@@ -366,9 +372,9 @@ export async function verifyProjectMatchesTarget({
   }
 
   // 3. Cek Entry Script Vite Dev (/src/main.jsx, /src/main.tsx, dll.)
-  if (live.liveViteEntries.length > 0) {
+  if (live.liveViteEntries.length > 0 && relPathsLower.length > 0) {
     const anyEntryExists = live.liveViteEntries.some((entry) =>
-      fp.relPathsLower.some((rel) => rel === entry || rel.endsWith(`/${entry}`))
+      relPathsLower.some((rel) => rel === entry || rel.endsWith(`/${entry}`))
     );
     if (!anyEntryExists) {
       return {
@@ -379,31 +385,31 @@ export async function verifyProjectMatchesTarget({
     }
   }
 
-  // 4. Cek Kecocokan Judul Halaman (<title>) & Identitas Aplikasi (membedakan bahkan dua proyek React+Vite!)
+  // 4. Cek Kecocokan Judul Halaman (<title>) & Identitas Aplikasi
   if (live.isHtml && live.liveTitle) {
     const liveTitleLower = live.liveTitle.toLowerCase();
     const liveTokens = tokenizeMeaningful(live.liveTitle);
     const livePrimaryBrand = extractPrimaryBrandToken(live.liveTitle);
 
     // 4a. Untuk SPA Vite dengan index.html statis, <title> index.html WAJIB cocok persis dengan live <title>
-    if (live.liveIsVite && fp.indexHtmlTitles.length > 0) {
-      const exactIndexMatch = fp.indexHtmlTitles.some((t) => t.toLowerCase() === liveTitleLower);
+    if (live.liveIsVite && indexHtmlTitles.length > 0) {
+      const exactIndexMatch = indexHtmlTitles.some((t) => t.toLowerCase() === liveTitleLower);
       if (exactIndexMatch) {
         return { matched: true, reason: `Judul index.html cocok persis ("${live.liveTitle}").` };
       }
       return {
         matched: false,
-        reason: `Folder SAST tidak cocok dengan target ${targetUrl}! Aplikasi berjalan berjudul "${live.liveTitle}", sedangkan index.html di folder "${folderName}" berjudul "${fp.indexHtmlTitles.join('", "')}". Pastikan --dir mengarah ke folder proyek yang sedang berjalan di ${targetUrl}.`,
+        reason: `Folder SAST tidak cocok dengan target ${targetUrl}! Aplikasi berjalan berjudul "${live.liveTitle}", sedangkan index.html di folder "${folderName}" berjudul "${indexHtmlTitles.join('", "')}". Pilih folder proyek yang sedang berjalan di ${targetUrl}.`,
         details: {
           liveTitle: live.liveTitle,
-          folderTitles: fp.indexHtmlTitles,
+          folderTitles: indexHtmlTitles,
           folderStack: detectedStack,
         },
       };
     }
 
     // 4b. Apakah judul lengkap live persis sama dengan salah satu <title> di folder?
-    const exactTitleMatch = fp.staticTitles.some(
+    const exactTitleMatch = staticTitles.some(
       (t) => t.toLowerCase() === liveTitleLower || liveTitleLower.includes(t.toLowerCase()) || t.toLowerCase().includes(liveTitleLower)
     );
 
@@ -411,10 +417,10 @@ export async function verifyProjectMatchesTarget({
       return { matched: true, reason: `Judul halaman cocok ("${live.liveTitle}").` };
     }
 
-    // 4b. Kumpulkan semua token dari <title> folder + APP_NAME + package.json/composer.json name
+    // 4c. Kumpulkan semua token dari <title> folder + APP_NAME + package.json/composer.json name
     const folderTitleTokens = new Set([
-      ...fp.staticTitles.flatMap((t) => tokenizeMeaningful(t)),
-      ...fp.appNames.flatMap((n) => tokenizeMeaningful(n)),
+      ...staticTitles.flatMap((t) => tokenizeMeaningful(t)),
+      ...appNames.flatMap((n) => tokenizeMeaningful(n)),
     ]);
 
     const overlapTokens = liveTokens.filter((t) => folderTitleTokens.has(t));
@@ -423,24 +429,22 @@ export async function verifyProjectMatchesTarget({
       (folderTitleTokens.has(livePrimaryBrand) ||
         files.some((f) => f.content.toLowerCase().includes(livePrimaryBrand)));
 
-    // Jika folder punya <title> statis sendiri ATAU stack/judul sama sekali tidak nyambung dengan brand utama live
-    const hasComparableFolderTitle = fp.staticTitles.length > 0 || !fp.hasDynamicTitle;
+    const hasComparableFolderTitle = staticTitles.length > 0 || !fp.hasDynamicTitle;
 
     if (liveTokens.length > 0 && hasComparableFolderTitle) {
       const overlapRatio = overlapTokens.length / liveTokens.length;
 
-      // Tolak jika: tidak ada irisan kata judul sama sekali, ATAU brand utama halaman (mis. "tugasku") tidak ada sama sekali di seluruh kode folder!
       if (overlapTokens.length === 0 || (!brandMatchesFolder && overlapRatio < 0.5)) {
         const folderTitlePreview =
-          fp.staticTitles.slice(0, 2).join('", "') ||
-          fp.appNames.slice(0, 2).join(', ') ||
+          staticTitles.slice(0, 2).join('", "') ||
+          appNames.slice(0, 2).join(', ') ||
           folderName;
         return {
           matched: false,
-          reason: `Folder SAST tidak cocok dengan target ${targetUrl}! Aplikasi berjalan berjudul "${live.liveTitle}", sedangkan folder "${folderName}" (${detectedStack}) tidak memiliki kecocokan judul maupun identitas kode (terdeteksi di folder: "${folderTitlePreview}"). Pastikan --dir mengarah ke folder proyek yang sedang berjalan di ${targetUrl}.`,
+          reason: `Folder SAST tidak cocok dengan target ${targetUrl}! Aplikasi berjalan berjudul "${live.liveTitle}", sedangkan folder "${folderName}" (${detectedStack}) tidak memiliki kecocokan judul maupun identitas kode (terdeteksi di folder: "${folderTitlePreview}"). Pilih folder proyek yang sedang berjalan di ${targetUrl}.`,
           details: {
             liveTitle: live.liveTitle,
-            folderTitles: fp.staticTitles,
+            folderTitles: staticTitles,
             folderStack: detectedStack,
           },
         };
@@ -449,4 +453,27 @@ export async function verifyProjectMatchesTarget({
   }
 
   return { matched: true, reason: `Folder "${folderName}" terverifikasi cocok dengan ${targetUrl}.` };
+}
+
+/**
+ * Memverifikasi apakah folder proyek lokal (--dir) benar-benar cocok dengan aplikasi web
+ * yang sedang berjalan pada targetUrl (mencegah audit SAST lintas-proyek yang tidak nyambung).
+ */
+export async function verifyProjectMatchesTarget({
+  targetUrl,
+  resolvedDir,
+  detectedStack,
+  files,
+}) {
+  const fp = await collectFolderFingerprint(resolvedDir, files, detectedStack);
+  return verifyFingerprintMatchesTarget({
+    targetUrl,
+    fingerprint: {
+      ...fp,
+      folderName: path.basename(resolvedDir),
+      detectedStack,
+    },
+    resolvedDir,
+    files,
+  });
 }

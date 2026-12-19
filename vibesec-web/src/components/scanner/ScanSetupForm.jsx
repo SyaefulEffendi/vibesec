@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -17,6 +17,11 @@ import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { useAuth } from '../../context/AuthContext';
 import { apiClient } from '../../services/apiClient';
+import {
+  analyzeCollectedProjectFiles,
+  collectFilesFromDirectoryHandle,
+  collectFilesFromFileList,
+} from '../../utils/browserSastScanner';
 import { validateLocalhostUrl } from '../../utils/localhostValidator';
 
 function formatTimeHms(isoString) {
@@ -58,8 +63,9 @@ export function ScanSetupForm({
   );
   const [localFolderPath, setLocalFolderPath] = useState(initialLocalFolderPath);
   const [pickingFolder, setPickingFolder] = useState(false);
-  const [pickViaAgent, setPickViaAgent] = useState(false);
-  const [pickerNotice, setPickerNotice] = useState('');
+  const [browserSast, setBrowserSast] = useState(null);
+  const [pickerError, setPickerError] = useState('');
+  const dirInputRef = useRef(null);
 
   const [options, setOptions] = useState({
     backendPortSniffer: true,
@@ -161,37 +167,60 @@ export function ScanSetupForm({
     });
   }
 
+  function applyScannedFolderResult(result) {
+    if (!result.ok) {
+      setBrowserSast(null);
+      setPickerError(result.error || 'Folder yang dipilih bukan proyek web yang valid.');
+      return;
+    }
+    setPickerError('');
+    setBrowserSast(result);
+    setLocalFolderPath('');
+  }
+
   async function handlePickFolder() {
-    setPickingFolder(true);
-    setPickerNotice('');
-    try {
-      const { data } = await apiClient.post('/scans/pick-local-folder');
-      const res = data?.data || {};
-      if (res.mode === 'LOCAL_SERVER') {
-        if (res.path) {
-          setLocalFolderPath(res.path);
-          setPickViaAgent(false);
-          setPickerNotice(`Folder dipilih: ${res.path}`);
-        } else if (res.cancelled) {
-          setPickerNotice('Pemilihan folder dibatalkan.');
+    setPickerError('');
+
+    // 1. Gunakan File System Access API (Chrome/Edge modern -> langsung buka Windows/Mac File Explorer)
+    if (typeof window !== 'undefined' && typeof window.showDirectoryPicker === 'function') {
+      try {
+        const dirHandle = await window.showDirectoryPicker({ mode: 'read' });
+        setPickingFolder(true);
+        const collected = await collectFilesFromDirectoryHandle(dirHandle);
+        const result = analyzeCollectedProjectFiles(collected);
+        applyScannedFolderResult(result);
+      } catch (err) {
+        if (err?.name === 'AbortError') {
+          // User menekan Cancel pada File Explorer
+          return;
         }
-      } else {
-        // Docker / VPS mode: browser sandbox melarang akses path absolut OS,
-        // sehingga dialog File Explorer dibuka langsung oleh vibesec-agent (--pick-dir).
-        setLocalFolderPath('');
-        setPickViaAgent(true);
-        setPickerNotice(
-          'Mode Dialog Explorer Agent aktif (--pick-dir): jendela File Explorer akan otomatis terbuka di laptopmu begitu vibesec-agent dijalankan — tinggal klik foldernya tanpa salin path manual!'
-        );
+        // Jika showDirectoryPicker gagal karena konteks browser tertentu, fallback ke <input webkitdirectory>
+        dirInputRef.current?.click();
+      } finally {
+        setPickingFolder(false);
       }
+      return;
+    }
+
+    // 2. Fallback universal (Firefox / Safari / HTTP non-localhost): buka File Manager via input webkitdirectory
+    dirInputRef.current?.click();
+  }
+
+  async function handleFallbackDirInput(e) {
+    const fileList = e.target.files;
+    if (!fileList || fileList.length === 0) return;
+
+    setPickingFolder(true);
+    setPickerError('');
+    try {
+      const collected = await collectFilesFromFileList(fileList);
+      const result = analyzeCollectedProjectFiles(collected);
+      applyScannedFolderResult(result);
     } catch {
-      setLocalFolderPath('');
-      setPickViaAgent(true);
-      setPickerNotice(
-        'Mode Dialog Explorer Agent aktif (--pick-dir): jendela File Explorer akan otomatis terbuka di laptopmu saat vibesec-agent dijalankan.'
-      );
+      setPickerError('Gagal membaca folder dari File Manager browser.');
     } finally {
       setPickingFolder(false);
+      e.target.value = '';
     }
   }
 
@@ -216,16 +245,26 @@ export function ScanSetupForm({
 
     setSubmitting(true);
     try {
+      const useBrowserSast = scanMode === 'HYBRID_DAST_SAST' && Boolean(browserSast);
       const { data } = await apiClient.post('/scans', {
         projectName: projectName.trim(),
         targetUrl: urlValidation.normalizedUrl,
         scanMode,
         localFolderPath:
-          scanMode === 'HYBRID_DAST_SAST' && !pickViaAgent
+          scanMode === 'HYBRID_DAST_SAST' && !useBrowserSast
             ? localFolderPath.trim() || null
             : null,
         pickFolderViaAgent:
-          scanMode === 'HYBRID_DAST_SAST' && (pickViaAgent || !localFolderPath.trim()),
+          scanMode === 'HYBRID_DAST_SAST' && !useBrowserSast && !localFolderPath.trim(),
+        precomputedSast: useBrowserSast
+          ? {
+              folderName: browserSast.folderName,
+              detectedStack: browserSast.detectedStack,
+              filesScanned: browserSast.filesScanned,
+              findings: browserSast.findings,
+              fingerprint: browserSast.fingerprint,
+            }
+          : null,
         options,
       });
 
@@ -587,6 +626,19 @@ export function ScanSetupForm({
               </span>
             </div>
 
+            {/* Hidden fallback input untuk browser tanpa showDirectoryPicker */}
+            <input
+              ref={dirInputRef}
+              type="file"
+              webkitdirectory=""
+              directory=""
+              multiple
+              onChange={handleFallbackDirInput}
+              className="hidden"
+              tabIndex={-1}
+              aria-hidden="true"
+            />
+
             <div className="flex flex-col gap-2 sm:flex-row">
               <input
                 id="scan-local-folder"
@@ -596,13 +648,13 @@ export function ScanSetupForm({
                 onChange={(e) => {
                   setLocalFolderPath(e.target.value);
                   if (e.target.value.trim()) {
-                    setPickViaAgent(false);
-                    setPickerNotice('');
+                    setBrowserSast(null);
+                    setPickerError('');
                   }
                 }}
                 placeholder={
-                  pickViaAgent
-                    ? 'Akan dipilih via jendela File Explorer saat agent dijalankan (--pick-dir)'
+                  browserSast
+                    ? `Folder terpilih: ${browserSast.folderName} (klik Ganti Folder untuk ubah)`
                     : 'Klik tombol Pilih Folder di kanan, atau tempel path proyek...'
                 }
                 spellCheck={false}
@@ -613,11 +665,11 @@ export function ScanSetupForm({
                 type="button"
                 disabled={pickingFolder}
                 onClick={handlePickFolder}
-                title="Buka File Explorer untuk memilih folder proyek lokal"
-                aria-label="Pilih folder proyek lokal"
+                title="Buka File Manager untuk memilih folder proyek lokal"
+                aria-label="Pilih folder proyek lokal dari File Manager"
                 className={`inline-flex min-h-[46px] shrink-0 items-center justify-center gap-2 rounded-[10px] border-2 border-[#191A23] px-4 py-2.5 text-[13px] font-bold transition-all cursor-pointer disabled:opacity-60 ${
-                  pickViaAgent
-                    ? 'bg-[#6C5CE7] text-white shadow-[3px_3px_0px_0px_#191A23]'
+                  browserSast
+                    ? 'bg-[#6C5CE7] text-white shadow-[3px_3px_0px_0px_#191A23] hover:brightness-110'
                     : 'bg-[#B9FF66] text-[#191A23] shadow-[3px_3px_0px_0px_#191A23] hover:brightness-95'
                 }`}
               >
@@ -628,33 +680,63 @@ export function ScanSetupForm({
                 )}
                 <span>
                   {pickingFolder
-                    ? 'Membuka...'
-                    : pickViaAgent
-                      ? 'Via Dialog Explorer ✓'
+                    ? 'Memindai lokal...'
+                    : browserSast
+                      ? 'Ganti Folder'
                       : 'Pilih Folder'}
                 </span>
               </button>
             </div>
 
-            {pickerNotice && (
+            {browserSast && (
               <div
                 role="status"
                 aria-live="polite"
-                className="flex items-start gap-2 rounded-[10px] border-[1.5px] border-[#191A23] bg-[#B9FF66]/45 px-3 py-2 text-[12px] font-medium text-[#191A23]"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border-[1.5px] border-[#191A23] bg-[#B9FF66]/45 px-3.5 py-2.5 text-[12px] text-[#191A23]"
               >
-                <FolderOpen className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>{pickerNotice}</span>
+                <div className="flex items-start gap-2">
+                  <Check className="mt-0.5 h-4 w-4 shrink-0 stroke-[2.5]" aria-hidden="true" />
+                  <div className="leading-snug">
+                    <p className="font-bold">
+                      Folder terpilih:{' '}
+                      <code className="font-mono">{browserSast.folderName}</code> (
+                      {browserSast.detectedStack})
+                    </p>
+                    <p className="text-[11.5px] text-[#191A23]/80">
+                      {browserSast.filesScanned} file kode dipindai lokal di browser (
+                      {browserSast.durationMs} ms) · 0 file kode di-upload ke server.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setBrowserSast(null)}
+                  aria-label="Hapus folder terpilih"
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-[7px] border border-[#191A23] bg-white text-[#191A23] hover:bg-[#F6F6F8] cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </div>
+            )}
+
+            {pickerError && (
+              <div
+                role="alert"
+                className="flex items-start gap-2 rounded-[10px] border-[1.5px] border-[#191A23] bg-[#FFF2F2] px-3 py-2 text-[12px] font-medium text-[#191A23]"
+              >
+                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#FE6B6B]" aria-hidden="true" />
+                <span>{pickerError}</span>
               </div>
             )}
 
             <p className="flex items-start gap-1.5 text-[11.5px] leading-relaxed text-[#5C5E6B]">
               <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#191A23]" aria-hidden="true" />
               <span>
-                Kode hanya dibaca lokal oleh <code className="font-mono text-[#191A23]">vibesec-agent</code>{' '}
-                di laptopmu (<code className="font-mono">node_modules</code>, <code className="font-mono">vendor</code>,{' '}
-                <code className="font-mono">.git</code> otomatis dilewati). Hanya ±4 baris kode
-                tersensor yang dikirim untuk AI Fix Prompt. Klik <strong>Pilih Folder</strong> atau
-                kosongkan kolom agar jendela File Explorer otomatis terbuka saat agent berjalan.
+                Klik <strong>Pilih Folder</strong> untuk membuka File Manager langsung — kode
+                dibaca 100% lokal di perangkatmu (<code className="font-mono">node_modules</code>,{' '}
+                <code className="font-mono">vendor</code>, <code className="font-mono">.git</code>{' '}
+                otomatis dilewati). Tidak ada file kode utuh yang di-upload; hanya ±4 baris tersensor
+                yang dipakai untuk AI Fix Prompt.
               </span>
             </p>
           </div>

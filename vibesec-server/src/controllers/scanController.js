@@ -20,16 +20,23 @@ function isRemoteAgentMode() {
   return process.env.REMOTE_AGENT_MODE === 'true' || process.env.NODE_ENV === 'production';
 }
 
-function buildAgentCommands(sessionToken, localFolderPath = null, scanMode = 'DAST_ONLY') {
+function buildAgentCommands(
+  sessionToken,
+  localFolderPath = null,
+  scanMode = 'DAST_ONLY',
+  hasPrecomputedSast = false
+) {
   const publicServer = (process.env.PUBLIC_SERVER_URL || '').trim().replace(/\/+$/, '');
   const serverFlag =
     publicServer && publicServer !== 'http://localhost:4000' ? ` --server ${publicServer}` : '';
   const cleanedDir = localFolderPath ? String(localFolderPath).trim().replace(/"/g, '\\"') : '';
-  const dirFlag = cleanedDir
-    ? ` --dir "${cleanedDir}"`
-    : scanMode === 'HYBRID_DAST_SAST'
-      ? ' --pick-dir'
-      : '';
+  const dirFlag = hasPrecomputedSast
+    ? ''
+    : cleanedDir
+      ? ` --dir "${cleanedDir}"`
+      : scanMode === 'HYBRID_DAST_SAST'
+        ? ' --pick-dir'
+        : '';
   return {
     npxCommand: `npx vibesec-agent --token ${sessionToken}${dirFlag}${serverFlag}`,
     localCommand: `npm run agent -- --token ${sessionToken}${dirFlag}${serverFlag}`,
@@ -202,9 +209,30 @@ export async function createScanSession(req, res, next) {
     const rawFolderPath =
       req.body?.localFolderPath ?? req.body?.local_folder_path ?? options?.localFolderPath ?? '';
     const trimmedFolderPath = String(rawFolderPath || '').trim().slice(0, 500) || null;
-    const pickFolderViaAgent = Boolean(req.body?.pickFolderViaAgent ?? options?.pickFolderViaAgent);
+    const rawPrecomputed = req.body?.precomputedSast && typeof req.body.precomputedSast === 'object'
+      ? req.body.precomputedSast
+      : null;
+    const precomputedSast =
+      rawPrecomputed && Array.isArray(rawPrecomputed.findings) && rawPrecomputed.findings.length > 0
+        ? {
+            folderName: String(rawPrecomputed.folderName || 'project').slice(0, 160),
+            detectedStack: String(rawPrecomputed.detectedStack || 'Web Project').slice(0, 100),
+            filesScanned: Math.max(0, Math.round(Number(rawPrecomputed.filesScanned || 0))),
+            findings: rawPrecomputed.findings.slice(0, 40),
+            fingerprint:
+              rawPrecomputed.fingerprint && typeof rawPrecomputed.fingerprint === 'object'
+                ? rawPrecomputed.fingerprint
+                : null,
+          }
+        : null;
+    const pickFolderViaAgent = Boolean(
+      !precomputedSast && (req.body?.pickFolderViaAgent ?? options?.pickFolderViaAgent)
+    );
     const requestedHybrid =
-      rawScanMode === 'HYBRID_DAST_SAST' || Boolean(trimmedFolderPath) || pickFolderViaAgent;
+      rawScanMode === 'HYBRID_DAST_SAST' ||
+      Boolean(trimmedFolderPath) ||
+      Boolean(precomputedSast) ||
+      pickFolderViaAgent;
 
     let project = null;
 
@@ -278,10 +306,19 @@ export async function createScanSession(req, res, next) {
 
     const effectiveFolderPath = !requestedHybrid
       ? null
-      : pickFolderViaAgent
+      : precomputedSast
         ? null
-        : trimmedFolderPath || project.local_folder_path || null;
+        : pickFolderViaAgent
+          ? null
+          : trimmedFolderPath || project.local_folder_path || null;
     const scanMode = requestedHybrid ? 'HYBRID_DAST_SAST' : 'DAST_ONLY';
+
+    if (precomputedSast?.detectedStack && precomputedSast.detectedStack !== project.detected_stack) {
+      project = await prisma.project.update({
+        where: { id: project.id },
+        data: { detected_stack: precomputedSast.detectedStack },
+      });
+    }
 
     const lastScan = await prisma.scanSession.findFirst({
       where: { project_id: project.id },
@@ -300,7 +337,11 @@ export async function createScanSession(req, res, next) {
       skipPostAuth: Boolean(options.skipPostAuth),
       scanMode,
       localFolderPath: effectiveFolderPath,
-      pickFolderViaAgent: Boolean(pickFolderViaAgent || (scanMode === 'HYBRID_DAST_SAST' && !effectiveFolderPath)),
+      pickFolderViaAgent: Boolean(
+        !precomputedSast &&
+          (pickFolderViaAgent || (scanMode === 'HYBRID_DAST_SAST' && !effectiveFolderPath))
+      ),
+      precomputedSast,
     };
 
     const session = await prisma.scanSession.create({
@@ -320,7 +361,8 @@ export async function createScanSession(req, res, next) {
     const { npxCommand, localCommand } = buildAgentCommands(
       sessionToken,
       effectiveFolderPath,
-      scanMode
+      scanMode,
+      Boolean(precomputedSast)
     );
 
     return sendSuccess(res, {
@@ -426,15 +468,17 @@ export async function getScanSession(req, res, next) {
 
     const live = getLiveRoomSnapshot(session.session_token);
     const scoreBreakdown = calculateSecurityScore(session.findings);
-    const useAgentPicker = Boolean(live?.options?.pickFolderViaAgent);
+    const hasPrecomputedSast = Boolean(live?.hasPrecomputedSast);
+    const useAgentPicker = Boolean(live?.options?.pickFolderViaAgent && !hasPrecomputedSast);
     const commandDir =
-      session.scan_mode === 'HYBRID_DAST_SAST' && !useAgentPicker
+      session.scan_mode === 'HYBRID_DAST_SAST' && !useAgentPicker && !hasPrecomputedSast
         ? live?.localFolderPath ?? session.project.local_folder_path
         : null;
     const { npxCommand, localCommand } = buildAgentCommands(
       session.session_token,
       commandDir,
-      session.scan_mode
+      session.scan_mode,
+      hasPrecomputedSast
     );
 
     return sendSuccess(res, {
