@@ -1,9 +1,34 @@
 {
   "name": "vibesec-agent",
   "version": "3.0.0",
-  "private": true,
   "type": "module",
   "description": "VibeSec Local Hybrid DAST & SAST Scanner Agent (Playwright Runtime + AST/Entropy Static Auditor)",
+  "author": "Moh. Syaeful Effendi",
+  "license": "MIT",
+  "keywords": [
+    "vibesec",
+    "dast",
+    "sast",
+    "owasp",
+    "security",
+    "scanner",
+    "playwright",
+    "localhost"
+  ],
+  "homepage": "https://github.com/SyaefulEffendi/vibesec#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SyaefulEffendi/vibesec.git",
+    "directory": "vibesec-agent"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "files": [
+    "bin/",
+    "src/",
+    "README.md"
+  ],
   "bin": {
     "vibesec-agent": "./bin/vibesec-agent.js"
   },
