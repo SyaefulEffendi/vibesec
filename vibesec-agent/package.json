@@ -30,7 +30,7 @@
     "README.md"
   ],
   "bin": {
-    "vibesec-agent": "./bin/vibesec-agent.js"
+    "vibesec-agent": "bin/vibesec-agent.js"
   },
   "scripts": {
     "start": "node ./bin/vibesec-agent.js",
