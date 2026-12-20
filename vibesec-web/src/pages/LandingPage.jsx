@@ -12,6 +12,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { copyTextSafely } from '../components/report/AiPromptModal';
 
 const NAV_LINKS = [
   { label: 'Fitur DAST', href: '#fitur-dast' },
@@ -39,12 +40,10 @@ export default function LandingPage() {
   const dashboardTarget = isAuthenticated ? '/dashboard' : '/login';
 
   async function handleCopy(text, setFlag) {
-    try {
-      await navigator.clipboard.writeText(text);
-      setFlag(true);
+    const ok = await copyTextSafely(text);
+    setFlag(ok);
+    if (ok) {
       window.setTimeout(() => setFlag(false), 2000);
-    } catch {
-      setFlag(false);
     }
   }
 

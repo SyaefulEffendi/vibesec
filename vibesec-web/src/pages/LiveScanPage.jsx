@@ -10,6 +10,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { AppShell } from '../components/layout/AppShell';
+import { copyTextSafely } from '../components/report/AiPromptModal';
 import { FailedScanCard, GeneratingReportCard } from '../components/report/ScanEndStateCards';
 import { LiveScanMonitor } from '../components/scanner/LiveScanMonitor';
 import { Button } from '../components/ui/Button';
@@ -67,7 +68,11 @@ export default function LiveScanPage() {
   const [liveState, setLiveState] = useState(null);
   const [agentDisconnected, setAgentDisconnected] = useState(false);
 
-  const [cmdMode, setCmdMode] = useState('local'); // 'local' (npm run agent) | 'npx' (npx vibesec-agent)
+  const [cmdMode, setCmdMode] = useState(() => {
+    if (typeof window === 'undefined') return 'local';
+    const host = window.location.hostname;
+    return host === 'localhost' || host === '127.0.0.1' ? 'local' : 'npx';
+  }); // 'local' (npm run agent) | 'npx' (npx vibesec-agent)
   const [copied, setCopied] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [nowTick, setNowTick] = useState(Date.now());
@@ -207,12 +212,10 @@ export default function LiveScanPage() {
   }, [scanData?.session?.sessionToken, scanData?.session?.status, id, refreshMe]);
 
   async function handleCopyCommand(cmd) {
-    try {
-      await navigator.clipboard.writeText(cmd);
-      setCopied(true);
+    const ok = await copyTextSafely(cmd);
+    setCopied(ok);
+    if (ok) {
       window.setTimeout(() => setCopied(false), 2000);
-    } catch {
-      setCopied(false);
     }
   }
 
