@@ -124,7 +124,7 @@ export function LiveScanMonitor({
     {
       key: 'remediation',
       num: isHybrid ? '5' : '4',
-      title: 'Gemini AI Remediation',
+      title: 'VibeSec Agent Remediation',
       detail: progress.remediation?.detail || 'Menunggu hasil pemindaian agent',
     },
   ];

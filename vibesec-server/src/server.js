@@ -62,8 +62,8 @@ app.get('/api/health', async (_req, res) => {
       service: 'vibesec-server',
       version: '3.0.0',
       database: dbStatus,
-      geminiConfigured: isGeminiConfigured(),
-      geminiModelChain: getGeminiModelChain(),
+      aiEngine: 'VibeSec Agent',
+      aiReady: isGeminiConfigured(),
       timestamp: new Date().toISOString(),
     },
   });

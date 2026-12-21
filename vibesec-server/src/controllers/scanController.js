@@ -602,7 +602,7 @@ export async function retryGeminiRemediation(req, res, next) {
     if (!isGeminiConfigured()) {
       return sendError(res, {
         status: 503,
-        message: 'GEMINI_API_KEY belum dikonfigurasi di server. Isi kunci API Gemini gratis di vibesec-server/.env terlebih dahulu.',
+        message: 'Layanan AI VibeSec Agent belum diaktifkan di server.',
         error: 'GEMINI_NOT_CONFIGURED',
       });
     }
@@ -643,7 +643,7 @@ export async function retryGeminiRemediation(req, res, next) {
     if (session.findings.length === 0) {
       return sendError(res, {
         status: 400,
-        message: 'Tidak ada temuan pada sesi ini untuk ditulis ulang oleh Gemini.',
+        message: 'Tidak ada temuan pada sesi ini untuk ditulis ulang oleh VibeSec Agent.',
         error: 'NO_FINDINGS',
       });
     }
@@ -662,7 +662,7 @@ export async function retryGeminiRemediation(req, res, next) {
     if (stats.llmSource !== 'GEMINI') {
       return sendError(res, {
         status: 503,
-        message: `Gemini sedang tidak tersedia (${stats.fallbackReason || 'rate limit 429'}). Laporan tetap memakai template lokal yang akurat.`,
+        message: 'VibeSec Agent sedang sibuk sementara. Laporan tetap memakai basis pengetahuan standar yang akurat.',
         error: 'GEMINI_UNAVAILABLE',
       });
     }
@@ -699,10 +699,10 @@ export async function retryGeminiRemediation(req, res, next) {
     });
 
     return sendSuccess(res, {
-      message: `Penjelasan & AI Fix Prompt berhasil ditulis ulang menggunakan ${stats.llmModelUsed}.`,
+      message: 'Penjelasan & AI Fix Prompt berhasil ditulis ulang menggunakan VibeSec Agent.',
       data: {
         llmSource: stats.llmSource,
-        llmModelUsed: stats.llmModelUsed,
+        llmModelUsed: 'VibeSec Agent',
         latencyMs: stats.latencyMs,
         findings: refreshedFindings,
       },

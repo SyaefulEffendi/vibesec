@@ -831,12 +831,12 @@ export function initScanSocket(io) {
           postAuth: { ...state.progress.postAuth, status: 'done', percent: 100 },
           remediation: {
             status: 'done',
-            detail: `Skor ${scoreResult.score} (Grade ${scoreResult.grade}) · ${llmStats.llmModelUsed}`,
+            detail: `Skor ${scoreResult.score} (Grade ${scoreResult.grade}) · VibeSec Agent`,
           },
         };
         const doneLog = appendRoomLog(state, {
           level: 'success',
-          message: `Audit selesai! Skor ${scoreResult.score} (${scoreResult.grade}) — Peringatan ${warningCount}, Info ${infoCount}, Lulus ${passCount} (${durationSeconds} dtk, sumber: ${llmStats.llmSource}).`,
+          message: `Audit selesai! Skor ${scoreResult.score} (${scoreResult.grade}) — Peringatan ${warningCount}, Info ${infoCount}, Lulus ${passCount} (${durationSeconds} dtk · VibeSec Agent).`,
         });
 
         const clientOrigin = (process.env.CLIENT_ORIGIN || 'http://localhost:5173').split(',')[0].trim();

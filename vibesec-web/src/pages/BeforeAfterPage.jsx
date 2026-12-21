@@ -286,7 +286,7 @@ export default function BeforeAfterPage() {
             <p className="text-[13.5px] leading-relaxed text-[#5C5E6B]">
               Jalankan <strong>Scan #1 (Before)</strong> pada proyek lokalmu (atau{' '}
               <code className="font-mono text-[#191A23]">vulnerable-test-app</code>), terapkan
-              prompt perbaikan Gemini, lalu jalankan <strong>Re-Scan #2 (After)</strong> untuk
+              prompt perbaikan VibeSec Agent, lalu jalankan <strong>Re-Scan #2 (After)</strong> untuk
               memunculkan perbandingan skor dan Matriks Verifikasi OWASP.
             </p>
             <Button type="button" variant="primary" onClick={() => navigate('/scan/new')}>

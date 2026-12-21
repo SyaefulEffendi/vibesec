@@ -250,7 +250,7 @@ export async function enrichFindingsWithRemediation(
   if (pendingForGemini.length > 0 && geminiAvailable) {
     onStage?.({
       stage: 'gemini',
-      message: `Gemini menulis ${pendingForGemini.length} penjelasan baru (1 panggilan batch)...`,
+      message: `VibeSec Agent menyusun ${pendingForGemini.length} penjelasan & panduan perbaikan...`,
       pendingCount: pendingForGemini.length,
     });
 

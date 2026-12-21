@@ -63,10 +63,10 @@ export function GeneratingReportCard({ project, session, liveState }) {
           </span>
           <div>
             <p className="text-[14px] font-semibold text-[#191A23]">
-              Gemini menyusun penjelasan & AI Fix Prompt
+              VibeSec Agent menyusun penjelasan &amp; AI Fix Prompt
             </p>
             <p className="text-[12px] text-[#5C5E6B]">
-              Satu panggilan single-batch (cache-first), biasanya selesai dalam 3–6 detik.
+              Satu panggilan terpadu (cache-first), biasanya selesai dalam 3–6 detik.
             </p>
           </div>
         </li>
@@ -155,12 +155,12 @@ export function FallbackNoticeCard({
           <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-[#191A23]" aria-hidden="true" />
           <div className="space-y-1">
             <p className="text-[14.5px] font-bold text-[#191A23]">
-              Penjelasan dibuat dari template lokal (owaspFallbackDictionary.js)
+              Penjelasan dibuat dari basis pengetahuan lokal VibeSec
             </p>
             <p className="max-w-2xl text-[12.5px] leading-relaxed text-[#5C5E6B]">
               {geminiConfigured
-                ? 'Gemini sedang terkena batas pemakaian (429) atau gangguan sementara saat scan selesai. Skor dan seluruh temuan DAST tetap 100% akurat, hanya penjelasannya lebih umum.'
-                : 'GEMINI_API_KEY belum diisi di vibesec-server/.env, sehingga VibeSec memakai kamus remediasi OWASP lokal otomatis. Skor dan seluruh temuan tetap 100% akurat.'}
+                ? 'Mesin AI VibeSec Agent sedang sibuk sementara saat audit selesai. Skor dan seluruh temuan tetap 100% akurat, hanya penjelasannya memakai ringkasan standar.'
+                : 'Mesin AI VibeSec Agent belum diaktifkan di server, sehingga laporan memakai basis pengetahuan OWASP bawaan. Skor dan seluruh temuan tetap 100% akurat.'}
             </p>
             {retryError && (
               <p className="font-mono text-[11.5px] font-semibold text-[#FE6B6B]">{retryError}</p>
@@ -183,10 +183,10 @@ export function FallbackNoticeCard({
             ) : (
               <Zap className="h-4 w-4 text-[#6C5CE7]" aria-hidden="true" />
             )}
-            <span>{retrying ? 'Memanggil Gemini...' : 'Tulis ulang dengan Gemini'}</span>
+            <span>{retrying ? 'Menghubungi VibeSec Agent...' : 'Tulis ulang dengan VibeSec Agent'}</span>
           </button>
           <span className="text-[11px] text-[#5C5E6B]">
-            1 panggilan single-batch · bisa dicoba kapan saja
+            1 panggilan batch terpadu · bisa dicoba kapan saja
           </span>
         </div>
       </div>

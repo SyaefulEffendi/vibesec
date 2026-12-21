@@ -24,7 +24,7 @@ const NAV_LINKS = [
 const TRUST_ITEMS = [
   'OWASP Top 10',
   'Playwright Chromium Engine',
-  'Gemini 2.5 Flash',
+  'VibeSec Agent AI',
   '100% Localhost Ethical',
   'Socket.io Room Isolation',
 ];
@@ -521,7 +521,7 @@ export default function LandingPage() {
               </div>
             </article>
 
-            {/* Card 4: Prompt Perbaikan Gemini AI */}
+            {/* Card 4: Prompt Perbaikan VibeSec Agent */}
             <article className="flex min-h-[344px] flex-col justify-between gap-6 rounded-[40px] border-2 border-[#191A23] bg-[#F6F6F8] p-8 shadow-[0px_6px_0px_0px_#191A23] sm:flex-row sm:p-11">
               <div className="flex flex-col justify-between gap-6 sm:w-[250px]">
                 <div className="flex flex-col items-start gap-1">
@@ -529,7 +529,7 @@ export default function LandingPage() {
                     Prompt Perbaikan
                   </span>
                   <span className="rounded-[6px] bg-[#B9FF66] px-2 py-0.5 text-[24px] font-semibold leading-tight tracking-[-0.01em] text-[#191A23] sm:text-[26px]">
-                    Gemini AI
+                    VibeSec Agent
                   </span>
                   <p className="mt-2 text-[13px] leading-[1.5] text-[#5C5E6B]">
                     Temuan teknis diterjemahkan jadi prompt 1-klik untuk Cursor atau Copilot.
@@ -551,7 +551,7 @@ export default function LandingPage() {
               <div className="flex w-full max-w-[244px] shrink-0 flex-col gap-3 self-center rounded-[14px] border-2 border-[#191A23] bg-white p-3.5 shadow-[4px_4px_0px_0px_#191A23]">
                 <div className="flex items-center gap-1.5">
                   <span className="rounded-[4px] bg-[#6C5CE7] px-1.5 py-0.5 font-mono text-[9px] font-bold text-white">
-                    GEMINI 2.5
+                    VIBESEC AGENT
                   </span>
                   <span className="font-mono text-[10px] text-[#5C5E6B]">A03, XSS</span>
                 </div>

@@ -211,10 +211,10 @@ export default function ScanReportPage() {
             }
           : prev
       );
-      setRetrySuccess(`Berhasil diperbarui oleh ${updated.llmModelUsed}!`);
+      setRetrySuccess('Berhasil diperbarui oleh VibeSec Agent!');
     } catch (err) {
       setRetryError(
-        err?.response?.data?.message || 'Gagal menghubungi Google Gemini saat ini.'
+        err?.response?.data?.message || 'Gagal menghubungi VibeSec Agent saat ini.'
       );
     } finally {
       setRetryingGemini(false);
@@ -485,9 +485,9 @@ export default function ScanReportPage() {
                 </div>
               )}
               <div className="flex items-center justify-between gap-2">
-                <dt className="text-[#5C5E6B]">LLM</dt>
+                <dt className="text-[#5C5E6B]">AI Engine</dt>
                 <dd className="truncate font-medium text-[#191A23]">
-                  {session.llmModelUsed || 'owaspFallbackDictionary'}
+                  VibeSec Agent
                   {totalChecks > 0 ? `, ${session.cacheHitCount || 0}/${totalChecks} cache` : ''}
                 </dd>
               </div>
@@ -664,7 +664,7 @@ export default function ScanReportPage() {
                       </span>
                       {isSelected && (
                         <span className="font-mono text-[10.5px] font-bold text-[#6C5CE7]">
-                          ▶ dibuka di panel Gemini
+                          ▶ dibuka di panel VibeSec Agent
                         </span>
                       )}
                     </div>
@@ -718,18 +718,14 @@ export default function ScanReportPage() {
                 <div className="flex items-center justify-between gap-2 bg-[#191A23] px-5 py-3.5 text-white">
                   <div className="flex items-center gap-2">
                     <Zap className="h-4 w-4 text-[#B9FF66]" aria-hidden="true" />
-                    <span className="text-[14px] font-bold">
-                      {activeFinding.llm_source === 'FALLBACK'
-                        ? 'Kamus Remediasi OWASP'
-                        : session.llmModelUsed || 'Google Gemini'}
-                    </span>
+                    <span className="text-[14px] font-bold">VibeSec Agent</span>
                   </div>
                   <span className="rounded-[6px] bg-[#2A2B36] px-2.5 py-1 font-mono text-[10.5px] text-[#B9FF66]">
                     {activeFinding.llm_source === 'GEMINI'
-                      ? '1 batch call · Gemini'
+                      ? 'VibeSec Agent · AI'
                       : activeFinding.llm_source === 'CACHE'
                         ? 'Cache Hit · hemat kuota'
-                        : 'Fallback lokal'}
+                        : 'Basis pengetahuan lokal'}
                   </span>
                 </div>
 

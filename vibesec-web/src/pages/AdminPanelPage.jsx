@@ -193,8 +193,8 @@ export default function AdminPanelPage() {
               Panel Admin &amp; Uji Akurasi DAST
             </h1>
             <p className="text-[13.5px] text-[#5C5E6B]">
-              Monitoring pengguna, kuota WIB ({kpis.todayWib}), efisiensi cache Gemini, matriks
-              Precision / Recall / F1-Score, dan ekspor CSV Bab 4.
+              Monitoring pengguna, kuota WIB ({kpis.todayWib}), efisiensi cache VibeSec Agent,
+              matriks Precision / Recall / F1-Score, dan ekspor CSV Bab 4.
             </p>
           </div>
 
@@ -260,7 +260,7 @@ export default function AdminPanelPage() {
           </Card>
 
           <Card variant="signal" shadow="md" className="p-5">
-            <p className="text-[12px] font-semibold text-[#191A23]">Efisiensi Cache Gemini</p>
+            <p className="text-[12px] font-semibold text-[#191A23]">Efisiensi Cache VibeSec Agent</p>
             <div className="mt-2 flex items-baseline gap-2">
               <span className="text-[34px] font-bold leading-none text-[#191A23]">
                 {kpis.cacheHitRatePercent}%
@@ -288,7 +288,7 @@ export default function AdminPanelPage() {
         <div className="flex flex-wrap gap-2" role="tablist" aria-label="Menu Panel Admin">
           {[
             { id: 'accuracy', label: 'Evaluasi Akurasi (Precision / Recall / F1)', icon: Activity },
-            { id: 'monitoring', label: 'Monitoring Scan & Gemini', icon: Zap },
+            { id: 'monitoring', label: 'Monitoring Scan & VibeSec Agent', icon: Zap },
             { id: 'users', label: `Pengguna & Kuota (${users.length})`, icon: Users },
           ].map((tab) => {
             const Icon = tab.icon;
@@ -517,24 +517,24 @@ export default function AdminPanelPage() {
                 <div className="space-y-2">
                   <div className="flex items-center gap-2 text-[#B9FF66]">
                     <Database className="h-4 w-4" aria-hidden="true" />
-                    <h2 className="text-[15px] font-bold">Status Google Gemini &amp; Cache</h2>
+                    <h2 className="text-[15px] font-bold">Status VibeSec Agent &amp; Cache</h2>
                   </div>
                   <p className="text-[12.5px] leading-relaxed text-[#9A9CA8]">
                     Pola Single-Batch + tabel <code className="font-mono text-white">remediation_caches</code>{' '}
-                    menjaga konsumsi API Free Tier tetap minimal dan cepat.
+                    menjaga respons AI tetap cepat dan hemat kuota.
                   </p>
                 </div>
 
                 <dl className="space-y-2.5 font-mono text-[12px]">
                   <div className="flex justify-between gap-2">
-                    <dt className="text-[#9A9CA8]">Status API Key</dt>
+                    <dt className="text-[#9A9CA8]">Status AI Engine</dt>
                     <dd className="font-bold text-[#B9FF66]">
-                      {kpis.geminiConfigured ? 'TERKONFIGURASI ✓' : 'BELUM DIISI (FALLBACK)'}
+                      {kpis.geminiConfigured ? 'AKTIF ✓' : 'MODE STANDAR (LOKAL)'}
                     </dd>
                   </div>
                   <div className="flex justify-between gap-2">
-                    <dt className="text-[#9A9CA8]">Rantai Model</dt>
-                    <dd className="text-right text-white">{kpis.geminiModelChain.join(' → ')}</dd>
+                    <dt className="text-[#9A9CA8]">Engine Remediasi</dt>
+                    <dd className="text-right text-white">VibeSec Agent</dd>
                   </div>
                   <div className="flex justify-between gap-2">
                     <dt className="text-[#9A9CA8]">Total Cache Hits</dt>
@@ -576,7 +576,7 @@ export default function AdminPanelPage() {
                       <th scope="col" className="px-3 py-3">Status</th>
                       <th scope="col" className="px-3 py-3">Skor</th>
                       <th scope="col" className="px-3 py-3">Durasi</th>
-                      <th scope="col" className="px-3 py-3">LLM</th>
+                      <th scope="col" className="px-3 py-3">AI Engine</th>
                       <th scope="col" className="px-4 py-3 text-right">Laporan</th>
                     </tr>
                   </thead>
@@ -611,7 +611,13 @@ export default function AdminPanelPage() {
                             {s.durationSeconds ? `${s.durationSeconds} dtk` : '–'}
                           </td>
                           <td className="px-3 py-2.5 font-mono text-[11px] text-[#5C5E6B]">
-                            {s.llmSource || '–'}
+                            {s.llmSource === 'GEMINI'
+                              ? 'VibeSec Agent'
+                              : s.llmSource === 'CACHE'
+                                ? 'VibeSec Cache'
+                                : s.llmSource === 'FALLBACK'
+                                  ? 'Standar'
+                                  : '–'}
                           </td>
                           <td className="px-4 py-2.5 text-right">
                             <Link
