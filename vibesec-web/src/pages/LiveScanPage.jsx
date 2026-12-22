@@ -112,11 +112,13 @@ export default function LiveScanPage() {
     };
   }, [id]);
 
-  // Sambungkan Socket.io ke room scan:<sessionToken>
+  const sessionToken = scanData?.session?.sessionToken || null;
+  const currentSessionStatus = scanData?.session?.status || null;
+  const isTerminalStatus = ['COMPLETED', 'CANCELLED', 'FAILED'].includes(currentSessionStatus);
+
+  // Sambungkan Socket.io ke room scan:<sessionToken> (tetap tersambung selama sesi aktif)
   useEffect(() => {
-    const sessionToken = scanData?.session?.sessionToken;
-    const status = scanData?.session?.status;
-    if (!sessionToken || ['COMPLETED', 'CANCELLED', 'FAILED'].includes(status)) {
+    if (!sessionToken || isTerminalStatus) {
       return undefined;
     }
 
@@ -127,6 +129,18 @@ export default function LiveScanPage() {
       socket.emit('dashboard:join', { sessionToken }, (ack) => {
         if (ack?.ok && ack?.state) {
           setLiveState(ack.state);
+          setScanData((prev) =>
+            prev && ack.state.status
+              ? {
+                  ...prev,
+                  session: {
+                    ...prev.session,
+                    agentConnected: Boolean(ack.state.agentConnected),
+                    status: ack.state.status,
+                  },
+                }
+              : prev
+          );
         }
       });
     });
@@ -134,6 +148,20 @@ export default function LiveScanPage() {
     socket.on('scan:state', (state) => {
       setLiveState(state);
       setAgentDisconnected(Boolean(state.agentDisconnectedAt));
+      if (state?.status) {
+        setScanData((prev) =>
+          prev
+            ? {
+                ...prev,
+                session: {
+                  ...prev.session,
+                  agentConnected: Boolean(state.agentConnected),
+                  status: state.status,
+                },
+              }
+            : prev
+        );
+      }
     });
 
     socket.on('scan:agent_joined', (payload) => {
@@ -208,7 +236,37 @@ export default function LiveScanPage() {
       socket.disconnect();
       socketRef.current = null;
     };
-  }, [scanData?.session?.sessionToken, scanData?.session?.status, id, refreshMe]);
+  }, [sessionToken, isTerminalStatus, id, navigate, refreshMe]);
+
+  // Safety-net REST polling tiap 3 detik agar tampilan tidak pernah macet meski Socket.IO terhambat proxy
+  useEffect(() => {
+    if (!sessionToken || isTerminalStatus) return undefined;
+
+    let cancelled = false;
+    const pollTimer = window.setInterval(async () => {
+      try {
+        const { data } = await apiClient.get(`/scans/${id}`);
+        if (cancelled || !data?.success || !data?.data) return;
+        const payload = data.data;
+        setScanData(payload);
+        if (payload.live) {
+          setLiveState(payload.live);
+          setAgentDisconnected(Boolean(payload.live.agentDisconnectedAt));
+        }
+        if (payload.session?.status === 'COMPLETED') {
+          refreshMe();
+          navigate(`/scans/${id}/report`, { replace: true });
+        }
+      } catch {
+        // Abaikan error sementara pada polling cadangan
+      }
+    }, 3000);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(pollTimer);
+    };
+  }, [sessionToken, isTerminalStatus, id, navigate, refreshMe]);
 
   async function handleCopyCommand(cmd) {
     const ok = await copyTextSafely(cmd);
