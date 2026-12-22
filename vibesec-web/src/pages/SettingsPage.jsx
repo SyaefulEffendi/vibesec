@@ -312,7 +312,7 @@ export default function SettingsPage() {
                 <p className="text-[#B9FF66]">npm run agent -- --token VS-XXXX-XXXX</p>
                 <p className="pt-1 text-[#9A9CA8]"># Mode terpublikasi / VPS:</p>
                 <p className="text-[#B9FF66]">
-                  npx vibesec-agent --token VS-XXXX-XXXX --server https://vibesec.tifpsdku.com
+                  npx -y vibesec-agent@latest --token VS-XXXX-XXXX --server https://vibesec.tifpsdku.com
                 </p>
               </div>
             </Card>

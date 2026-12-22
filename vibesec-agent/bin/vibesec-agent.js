@@ -80,7 +80,7 @@ function printHelp() {
   console.log('Contoh Hybrid DAST + Local SAST (White-Box):');
   console.log('  npm run agent -- --token VS-7741-K9P --dir ./vulnerable-test-app\n');
   console.log('Contoh (npx):');
-  console.log('  npx vibesec-agent --token VS-7741-K9P --dir ./my-app --server https://vibesec.tifpsdku.com\n');
+  console.log('  npx -y vibesec-agent@latest --token VS-7741-K9P --dir ./my-app --server https://vibesec.tifpsdku.com\n');
 }
 
 function waitForInteractiveResume({ page, socket, shouldStop }) {

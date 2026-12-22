@@ -38,7 +38,7 @@ function buildAgentCommands(
         ? ' --pick-dir'
         : '';
   return {
-    npxCommand: `npx vibesec-agent --token ${sessionToken}${dirFlag}${serverFlag}`,
+    npxCommand: `npx -y vibesec-agent@latest --token ${sessionToken}${dirFlag}${serverFlag}`,
     localCommand: `npm run agent -- --token ${sessionToken}${dirFlag}${serverFlag}`,
   };
 }

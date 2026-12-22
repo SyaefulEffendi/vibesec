@@ -184,12 +184,12 @@ export default function LandingPage() {
 
               <button
                 type="button"
-                onClick={() => handleCopy('npx vibesec-agent', setCliCopied)}
+                onClick={() => handleCopy('npx -y vibesec-agent@latest', setCliCopied)}
                 title="Klik untuk menyalin perintah CLI"
                 className="inline-flex items-center gap-2 rounded-[10px] bg-[#F6F6F8] px-3.5 py-3 font-mono text-[13px] text-[#191A23] transition-colors hover:bg-[#ECECF0] cursor-pointer"
               >
                 <span className="font-bold">$</span>
-                <span>npx vibesec-agent</span>
+                <span>npx -y vibesec-agent@latest</span>
                 {cliCopied ? (
                   <Check className="ml-1 h-3.5 w-3.5 text-[#191A23]" aria-hidden="true" />
                 ) : (

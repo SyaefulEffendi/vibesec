@@ -167,7 +167,7 @@ export default function DashboardPage() {
                       Agent membuka Chromium di laptopmu dan mengirim hasil ke dashboard ini.
                     </p>
                     <code className="inline-block rounded-[8px] bg-[#191A23] px-3 py-1.5 font-mono text-[12px] text-[#B9FF66]">
-                      npx vibesec-agent
+                      npx -y vibesec-agent@latest
                     </code>
                   </div>
                 </li>

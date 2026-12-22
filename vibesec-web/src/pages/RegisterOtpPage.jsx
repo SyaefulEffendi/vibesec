@@ -459,7 +459,7 @@ export default function RegisterOtpPage() {
                 Jalankan local agent di terminal
               </p>
               <code className="inline-block rounded-[8px] bg-[#262835] px-3 py-1.5 font-mono text-[12px] text-[#B9FF66]">
-                npx vibesec-agent --token VS-7741-K9P
+                npx -y vibesec-agent@latest --token VS-7741-K9P
               </code>
             </div>
           </li>

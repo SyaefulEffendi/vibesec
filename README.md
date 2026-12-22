@@ -151,7 +151,7 @@ Buka **`http://localhost:8080`** di browser! Saat membuat sesi scan, perintah ag
 3. Arahkan reverse proxy Nginx host kampus (`https://vibesec.tifpsdku.com`, HTTPS SSL) ke `http://127.0.0.1:8080` dengan header `Upgrade` & `Connection "upgrade"` untuk WebSocket.
 4. Publikasikan `vibesec-agent` ke npmjs.com (hapus `"private": true` di `vibesec-agent/package.json`, lalu jalankan `npm publish --access public`) agar pengguna lain dapat langsung menjalankan:
    ```bash
-   npx vibesec-agent --token VS-XXXX-XXXX --server https://vibesec.tifpsdku.com
+   npx -y vibesec-agent@latest --token VS-XXXX-XXXX --server https://vibesec.tifpsdku.com
    ```
 
 ---

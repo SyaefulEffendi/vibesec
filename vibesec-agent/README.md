@@ -8,13 +8,13 @@ Tidak perlu clone repository. Cukup buat sesi audit di Dashboard VibeSec untuk m
 
 ```bash
 # Mode Pure DAST (Black-Box)
-npx vibesec-agent --token VS-XXXX-XXXX --server https://vibesec.tifpsdku.com
+npx -y vibesec-agent@latest --token VS-XXXX-XXXX --server https://vibesec.tifpsdku.com
 
 # Mode Hybrid (DAST + Local SAST dengan path folder proyek)
-npx vibesec-agent --token VS-XXXX-XXXX --dir ./my-project --server https://vibesec.tifpsdku.com
+npx -y vibesec-agent@latest --token VS-XXXX-XXXX --dir ./my-project --server https://vibesec.tifpsdku.com
 
 # Mode Hybrid dengan dialog pemilihan folder OS (Windows Explorer / macOS Finder)
-npx vibesec-agent --token VS-XXXX-XXXX --pick-dir --server https://vibesec.tifpsdku.com
+npx -y vibesec-agent@latest --token VS-XXXX-XXXX --pick-dir --server https://vibesec.tifpsdku.com
 ```
 
 ## Opsi CLI
