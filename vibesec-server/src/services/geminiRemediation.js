@@ -33,6 +33,13 @@ const SYSTEM_INSTRUCTION = [
   '5. Kembalikan JSON valid sesuai schema dengan tepat satu entri per finding_index yang dikirim.',
 ].join('\n');
 
+function isFileSpecificSastFinding(finding) {
+  if (!finding || finding.status_badge === 'LULUS') return false;
+  const isSast =
+    finding.detection_source === 'SAST' || String(finding.rule_code || '').startsWith('SAST_');
+  return isSast && Boolean(finding.file_path);
+}
+
 function personalizeSastPrompt(finding, rawPrompt) {
   if (!rawPrompt || finding.status_badge === 'LULUS') return null;
   if (finding.detection_source !== 'SAST' || !finding.file_path) return rawPrompt;
@@ -219,8 +226,11 @@ export async function enrichFindingsWithRemediation(
     const cacheKey = `${f.rule_code}:${f.status_badge}`;
     const cached = cacheMap.get(cacheKey);
     const hasTrueGeminiCache = Boolean(cached && cached.model_used && cached.model_used !== 'fallback-seed');
+    const isFileSpecificSast = isFileSpecificSastFinding(f);
 
-    if (!forceGemini && hasTrueGeminiCache) {
+    // Temuan SAST yang spesifik nama file/baris tidak memakai cache global lintas proyek
+    // agar nama file proyek sebelumnya tidak bocor ke AI Fix Prompt proyek lain.
+    if (!forceGemini && !isFileSpecificSast && hasTrueGeminiCache) {
       cacheHitCount += 1;
       preResolved[i] = {
         plain_explanation: cached.plain_explanation,
@@ -229,7 +239,7 @@ export async function enrichFindingsWithRemediation(
         llm_source: 'CACHE',
       };
     } else if (geminiAvailable) {
-      pendingForGemini.push({ index: i, finding: f, cacheKey });
+      pendingForGemini.push({ index: i, finding: f, cacheKey, isFileSpecificSast });
     }
   }
 
@@ -262,9 +272,11 @@ export async function enrichFindingsWithRemediation(
       geminiLatencyMs = batchRes.latencyMs;
       geminiItems = batchRes.items;
 
-      // Simpan/perbarui hasil Gemini ke remediation_caches agar scan berikutnya kena CACHE HIT
+      // Simpan/perbarui hasil AI ke remediation_caches hanya untuk temuan generik/non-file-spesifik
+      // agar prompt yang menyebut nama file proyek tertentu tidak mencemari proyek lain.
       const seenKeysToCache = new Set();
       for (const entry of pendingForGemini) {
+        if (entry.isFileSpecificSast) continue;
         const gen = geminiItems.get(entry.index);
         if (!gen || seenKeysToCache.has(entry.cacheKey)) continue;
         seenKeysToCache.add(entry.cacheKey);
@@ -316,9 +328,11 @@ export async function enrichFindingsWithRemediation(
     }
 
     // Fallback mulus ke kamus lokal (NFR Reliability — Figma 16)
+    // Untuk temuan SAST spesifik file, selalu ambil template generik owaspFallbackDictionary
+    // (bukan cache DB yang mungkin berisi nama file proyek lama) lalu sisipkan file_path:line_number.
     fallbackCount += 1;
     const cacheKey = `${f.rule_code}:${f.status_badge}`;
-    const seededCache = cacheMap.get(cacheKey);
+    const seededCache = isFileSpecificSastFinding(f) ? null : cacheMap.get(cacheKey);
     const dict = getFallbackRemediation(f.rule_code, f.status_badge);
 
     return {

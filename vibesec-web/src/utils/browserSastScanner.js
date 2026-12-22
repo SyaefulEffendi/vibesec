@@ -402,6 +402,78 @@ function dedupeByFile(arr, max = 3) {
   return out;
 }
 
+function stripStringsAndRegex(line = '') {
+  let out = '';
+  let i = 0;
+  const n = line.length;
+  let prevNonSpace = '';
+
+  while (i < n) {
+    const ch = line[i];
+
+    // Komentar satu baris // ...
+    if (ch === '/' && line[i + 1] === '/') break;
+
+    // String literal ('...', "...", `...`)
+    if (ch === "'" || ch === '"' || ch === '`') {
+      const quote = ch;
+      out += ' ';
+      i += 1;
+      while (i < n) {
+        if (line[i] === '\\') {
+          i += 2;
+          continue;
+        }
+        if (line[i] === quote) {
+          i += 1;
+          break;
+        }
+        i += 1;
+      }
+      prevNonSpace = quote;
+      continue;
+    }
+
+    // Regex literal (/pattern/flags) — hanya setelah token ekspresi yang valid
+    if (
+      ch === '/' &&
+      line[i + 1] !== '*' &&
+      (prevNonSpace === '' || '(=,:[!&|?{};\n'.includes(prevNonSpace))
+    ) {
+      let j = i + 1;
+      let inClass = false;
+      let closed = false;
+      while (j < n) {
+        if (line[j] === '\\') {
+          j += 2;
+          continue;
+        }
+        if (line[j] === '[') inClass = true;
+        else if (line[j] === ']') inClass = false;
+        else if (line[j] === '/' && !inClass) {
+          closed = true;
+          j += 1;
+          while (j < n && /[a-z]/i.test(line[j])) j += 1;
+          break;
+        }
+        j += 1;
+      }
+      if (closed) {
+        out += ' ';
+        i = j;
+        prevNonSpace = '/';
+        continue;
+      }
+    }
+
+    out += ch;
+    if (!/\s/.test(ch)) prevNonSpace = ch;
+    i += 1;
+  }
+
+  return out;
+}
+
 /**
  * Menjalankan analisis Local SAST 100% di memori browser (Zero-Upload Privacy).
  * Hanya membaca kode di browser, menghasilkan temuan tersensor + fingerprint non-rahasia.
@@ -499,21 +571,27 @@ export function analyzeCollectedProjectFiles({ folderName, files, markerFound })
 
       // 2. XSS Sinks
       if (isJsLike) {
-        if (/\bdangerouslySetInnerHTML\b/.test(line)) {
+        const codeOnly = stripStringsAndRegex(line);
+        const isRegexTestLine = /^\s*(?:if|else\s+if)\s*\(\s*\//.test(line) || /\.test\s*\(\s*line\b/.test(line);
+
+        if (/\bdangerouslySetInnerHTML\s*=\s*\{/.test(codeOnly)) {
           buckets.xss.push({
             filePath: file.relPath,
             lineNumber: lineNum,
             sink: 'dangerouslySetInnerHTML',
             snippet: sliceSafeCodeSnippet(file.content, lineNum),
           });
-        } else if (/\.\s*(?:innerHTML|outerHTML)\s*=\s*(?!['"`][^'"`]*['"`]\s*;?$)/.test(line)) {
+        } else if (
+          /\.\s*(?:innerHTML|outerHTML)\s*=/.test(codeOnly) &&
+          !/\.\s*(?:innerHTML|outerHTML)\s*=\s*['"`][^'"`]*['"`]\s*;?\s*$/.test(line)
+        ) {
           buckets.xss.push({
             filePath: file.relPath,
             lineNumber: lineNum,
             sink: '.innerHTML',
             snippet: sliceSafeCodeSnippet(file.content, lineNum),
           });
-        } else if (/\bdocument\.write(?:ln)?\s*\(/.test(line)) {
+        } else if (/\bdocument\.write(?:ln)?\s*\(/.test(codeOnly)) {
           buckets.xss.push({
             filePath: file.relPath,
             lineNumber: lineNum,
@@ -524,6 +602,7 @@ export function analyzeCollectedProjectFiles({ folderName, files, markerFound })
 
         // 3. Raw SQL Concatenation (JS/TS)
         if (
+          !isRegexTestLine &&
           /\.(?:query|execute|\$queryRawUnsafe|\$executeRawUnsafe|raw)\s*\(\s*(?:`[^`]*\b(?:SELECT|INSERT\s+INTO|UPDATE\s+\w+\s+SET|DELETE\s+FROM)\b[^`]*\$\{|['"][^'"]*\b(?:SELECT|INSERT\s+INTO|UPDATE\s+\w+\s+SET|DELETE\s+FROM)\b[^'"]*['"]\s*\+)/i.test(
             line
           )
@@ -536,15 +615,19 @@ export function analyzeCollectedProjectFiles({ folderName, files, markerFound })
           });
         }
 
-        // 4. Dangerous eval / exec
-        if (/\beval\s*\(\s*(?!['"`])/.test(line)) {
+        // 4. Dangerous eval / exec (abaikan teks string, komentar, & literal regex)
+        if (/(?:^|[^\w.$])eval\s*\(\s*[^)\s]/.test(codeOnly)) {
           buckets.codeExec.push({
             filePath: file.relPath,
             lineNumber: lineNum,
             sink: 'eval()',
             snippet: sliceSafeCodeSnippet(file.content, lineNum),
           });
-        } else if (/\bexec(?:Sync)?\s*\(\s*(?:`[^`]*\$\{|[^'"`)]+\+)/.test(line)) {
+        } else if (
+          !isRegexTestLine &&
+          /(?:^|[^\w$])exec(?:Sync)?\s*\(/.test(codeOnly) &&
+          /\bexec(?:Sync)?\s*\(\s*(?:`[^`]*\$\{|[^'"`)]+\+)/.test(line)
+        ) {
           buckets.codeExec.push({
             filePath: file.relPath,
             lineNumber: lineNum,
@@ -555,6 +638,7 @@ export function analyzeCollectedProjectFiles({ folderName, files, markerFound })
 
         // 5. CORS Misconfiguration
         if (
+          !isRegexTestLine &&
           /setHeader\s*\(\s*['"`]Access-Control-Allow-Origin['"`]\s*,/i.test(line) &&
           fileHasCredsTrue &&
           /(?:\|\|\s*['"`]\*['"`]|['"`]\*['"`]|,\s*origin\b)/i.test(line)
@@ -568,7 +652,10 @@ export function analyzeCollectedProjectFiles({ folderName, files, markerFound })
               snippet: sliceSafeCodeSnippet(file.content, lineNum),
             });
           }
-        } else if (/\bcors\s*\(\s*\{[^}]*origin\s*:\s*(?:['"`]\*['"`]|true)[^}]*credentials\s*:\s*true/i.test(line)) {
+        } else if (
+          !isRegexTestLine &&
+          /\bcors\s*\(\s*\{[^}]*origin\s*:\s*(?:['"`]\*['"`]|true)[^}]*credentials\s*:\s*true/i.test(line)
+        ) {
           buckets.cors.push({
             filePath: file.relPath,
             lineNumber: lineNum,
@@ -578,7 +665,7 @@ export function analyzeCollectedProjectFiles({ folderName, files, markerFound })
         }
 
         // 6. Insecure Cookie Config
-        if (/setHeader\s*\(\s*['"`]Set-Cookie['"`]\s*,/i.test(line)) {
+        if (!isRegexTestLine && /setHeader\s*\(\s*['"`]Set-Cookie['"`]\s*,/i.test(line)) {
           const isDelete = /max-age\s*=\s*0/i.test(line);
           const hasHttpOnly = /httponly/i.test(line);
           const hasSameSite = /samesite\s*=/i.test(line);
@@ -590,7 +677,7 @@ export function analyzeCollectedProjectFiles({ folderName, files, markerFound })
               snippet: sliceSafeCodeSnippet(file.content, lineNum),
             });
           }
-        } else if (/\bhttpOnly\s*:\s*false\b/.test(line)) {
+        } else if (/\bhttpOnly\s*:\s*false\b/.test(codeOnly)) {
           buckets.cookie.push({
             filePath: file.relPath,
             lineNumber: lineNum,
