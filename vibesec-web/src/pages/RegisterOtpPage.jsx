@@ -343,7 +343,7 @@ export default function RegisterOtpPage() {
               />
               <div className="leading-tight">
                 <p className="text-[13px] font-bold text-[#191A23]">VibeSec</p>
-                <p className="text-[11px] text-[#5C5E6B]">no-reply@vibesec.id</p>
+                <p className="text-[11px] text-[#5C5E6B]">VibeSec Security Mail</p>
               </div>
             </div>
             <span className="font-mono text-[11px] text-[#9A9CA8]">Baru saja</span>
@@ -483,7 +483,7 @@ export default function RegisterOtpPage() {
           <span>
             Butuh bantuan?{' '}
             <a
-              href="mailto:admin@vibesec.id"
+              href="mailto:admin@vibesec.tifpsdku.com"
               className="font-semibold text-[#191A23] hover:underline"
             >
               Hubungi admin
@@ -738,7 +738,7 @@ export default function RegisterOtpPage() {
             <Mail className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#5C5E6B]" aria-hidden="true" />
             <span>
               Tidak ada di kotak masuk? Cek folder Spam atau Promosi. Pengirimnya{' '}
-              <span className="font-mono text-[#191A23]">no-reply@vibesec.id</span>.
+              <span className="font-mono text-[#191A23]">VibeSec</span>.
             </span>
           </p>
         </div>

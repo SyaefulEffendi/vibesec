@@ -734,7 +734,7 @@ export default function LandingPage() {
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-4 font-mono text-[12px] text-[#5C5E6B]">
-            <p>© 2026 VibeSec, vibesec.id, Proyek Tugas Akhir</p>
+            <p>© 2026 VibeSec · vibesec.tifpsdku.com · Proyek Tugas Akhir</p>
             <p>Dibangun dengan React, Express, Prisma, Playwright</p>
           </div>
         </div>

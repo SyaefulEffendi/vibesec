@@ -30,7 +30,7 @@ import { preflightLocalSastFolder, runLocalSastScan } from '../src/sast/index.js
 import { verifyFingerprintMatchesTarget } from '../src/sast/projectMatcher.js';
 import { pickNativeProjectFolder } from '../src/utils/nativeFolderPicker.js';
 
-const AGENT_VERSION = '3.0.0';
+const AGENT_VERSION = '3.0.1';
 
 function parseArgs(argv) {
   const result = {
@@ -80,7 +80,7 @@ function printHelp() {
   console.log('Contoh Hybrid DAST + Local SAST (White-Box):');
   console.log('  npm run agent -- --token VS-7741-K9P --dir ./vulnerable-test-app\n');
   console.log('Contoh (npx):');
-  console.log('  npx vibesec-agent --token VS-7741-K9P --dir ./my-app\n');
+  console.log('  npx vibesec-agent --token VS-7741-K9P --dir ./my-app --server https://vibesec.tifpsdku.com\n');
 }
 
 function waitForInteractiveResume({ page, socket, shouldStop }) {

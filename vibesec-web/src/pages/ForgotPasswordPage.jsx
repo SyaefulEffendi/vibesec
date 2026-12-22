@@ -357,7 +357,7 @@ export default function ForgotPasswordPage() {
               />
               <div className="leading-tight">
                 <p className="text-[13px] font-bold text-[#191A23]">VibeSec</p>
-                <p className="text-[11px] text-[#5C5E6B]">no-reply@vibesec.id</p>
+                <p className="text-[11px] text-[#5C5E6B]">VibeSec Security Mail</p>
               </div>
             </div>
             <span className="font-mono text-[11px] text-[#9A9CA8]">Baru saja</span>

@@ -294,7 +294,7 @@ export function buildPasswordChangedEmail({
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1.5px solid #191A23;border-radius:12px;margin-bottom:16px;">
             <tr>
               <td style="padding:14px 16px;font-size:13px;line-height:1.55;color:#191A23;">
-                <strong style="color:#FE6B6B;">Perhatian:</strong> Bukan kamu? Buka <strong>vibesec.id/lupa-password</strong> dari browser sendiri untuk mengganti password lagi, lalu hubungi admin.
+                <strong style="color:#FE6B6B;">Perhatian:</strong> Bukan kamu? Buka <strong>vibesec.tifpsdku.com/lupa-password</strong> dari browser sendiri untuk mengganti password lagi, lalu hubungi admin.
               </td>
             </tr>
           </table>
@@ -322,7 +322,7 @@ export function buildPasswordChangedEmail({
     `Perangkat             : ${deviceLabel}`,
     `Sesi lain dikeluarkan : ${sessionNote}`,
     '',
-    'Bukan kamu? Buka vibesec.id/lupa-password dari browser sendiri untuk mengganti password lagi, lalu hubungi admin.',
+    'Bukan kamu? Buka vibesec.tifpsdku.com/lupa-password dari browser sendiri untuk mengganti password lagi, lalu hubungi admin.',
     'Kami tidak pernah menyertakan link login di email pemberitahuan.',
     '',
     '---',

@@ -1,4 +1,4 @@
-# VibeSec (`vibesec.id`) — `v3.0.0`
+# VibeSec (`vibesec.tifpsdku.com`) — `v3.0.0`
 
 **Sistem Audit Keamanan Aplikasi Web Lokal Hasil AI-Assisted Coding Menggunakan Metode Dual-Mode Pure DAST & Hybrid (DAST + Local SAST) Berbasis OWASP Top 10**
 

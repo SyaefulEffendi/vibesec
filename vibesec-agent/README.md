@@ -1,6 +1,6 @@
 # vibesec-agent
 
-Local Hybrid **DAST & SAST** CLI agent for **VibeSec (`vibesec.id`)** — audit keamanan aplikasi web `localhost` berbasis **OWASP Top 10 (A01, A02, A03, A05, A07)**.
+Local Hybrid **DAST & SAST** CLI agent for **VibeSec** ([vibesec.tifpsdku.com](https://vibesec.tifpsdku.com)) — audit keamanan aplikasi web `localhost` berbasis **OWASP Top 10**.
 
 ## Penggunaan Cepat (`npx`)
 
@@ -31,7 +31,7 @@ npx vibesec-agent --token VS-XXXX-XXXX --pick-dir --server https://vibesec.tifps
 ## Prinsip Keamanan & Privasi
 
 - **Strict Localhost Only:** hanya mengizinkan `localhost`, `127.0.0.1`, atau `[::1]` (dilindungi Origin Guard & Playwright Route Lock).
-- **Zero-Upload Local SAST:** analisis AST (`@babel/parser`), Regex, dan Shannon Entropy ($H(X) > 4.5$) berjalan 100% lokal di perangkatmu; `node_modules`, `vendor`, `.git`, `dist`, `build`, dan file biner dilewati otomatis. Hanya potongan ±4 baris tersensor yang dikirim ke server.
+- **Zero-Upload Local SAST:** analisis AST (`@babel/parser`), Regex, dan Shannon Entropy (`H(X) > 4.5`) berjalan 100% lokal di perangkatmu; `node_modules`, `vendor`, `.git`, `dist`, `build`, dan file biner dilewati otomatis. Hanya potongan ±4 baris tersensor yang dikirim ke server.
 - **Secret Masking Wajib:** seluruh API Key / token rahasia otomatis disensor (`AIzaSyD...xYz9`) sebelum keluar dari perangkat.
 - **Action Blacklist:** melindungi tombol destruktif (`logout`, `keluar`, `delete`, `hapus`, `reset`) agar tidak pernah diklik saat crawling.
 - **Chrome / Edge Auto-Fallback:** otomatis memanfaatkan Google Chrome atau Microsoft Edge yang sudah terpasang jika Chromium Playwright belum diunduh.
