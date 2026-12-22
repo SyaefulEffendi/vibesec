@@ -1,7 +1,7 @@
 import bcrypt from 'bcryptjs';
 import { prisma } from '../config/prisma.js';
 import { sendMailSafe } from '../config/mailer.js';
-import { signAuthToken } from '../middlewares/authMiddleware.js';
+import { clearAuthCookie, setAuthCookie, signAuthToken } from '../middlewares/authMiddleware.js';
 import { checkEmailOtpRateLimit } from '../middlewares/otpRateLimiter.js';
 import {
   findActiveScanSessionForUser,
@@ -445,13 +445,14 @@ export async function completeRegister(req, res, next) {
 
     const expiresIn = '7d';
     const token = signAuthToken(newUser, { expiresIn });
+    setAuthCookie(res, req, token, { expiresIn });
     const quota = getUserQuotaStatus(newUser);
 
     return sendSuccess(res, {
       status: 201,
       message: 'Akun VibeSec berhasil diaktifkan! Kamu mendapat 5 kuota audit DAST hari ini.',
       data: {
-        token,
+        authenticated: true,
         expiresIn,
         user: formatSafeUser(newUser),
         quota,
@@ -525,6 +526,7 @@ export async function login(req, res, next) {
 
     const expiresIn = rememberMe === false ? '1d' : '7d';
     const token = signAuthToken(user, { expiresIn });
+    setAuthCookie(res, req, token, { expiresIn });
     const quota = getUserQuotaStatus(user);
     const activeScanSession = await findActiveScanSessionForUser(user.id);
 
@@ -532,7 +534,7 @@ export async function login(req, res, next) {
       status: 200,
       message: `Selamat datang kembali, ${user.full_name.split(/\s+/)[0]}!`,
       data: {
-        token,
+        authenticated: true,
         expiresIn,
         user: formatSafeUser(user),
         quota,
@@ -542,6 +544,19 @@ export async function login(req, res, next) {
   } catch (err) {
     return next(err);
   }
+}
+
+/**
+ * POST /api/auth/logout
+ * Menghapus cookie sesi HttpOnly di browser dengan aman.
+ */
+export async function logout(req, res) {
+  clearAuthCookie(res, req);
+  return sendSuccess(res, {
+    status: 200,
+    message: 'Sesi berhasil diakhiri.',
+    data: { authenticated: false },
+  });
 }
 
 /**
@@ -966,6 +981,7 @@ export async function resetPassword(req, res, next) {
 
     const expiresIn = '7d';
     const token = signAuthToken(updatedUser, { expiresIn });
+    setAuthCookie(res, req, token, { expiresIn });
     const quota = getUserQuotaStatus(updatedUser);
 
     return sendSuccess(res, {
@@ -974,7 +990,7 @@ export async function resetPassword(req, res, next) {
         ? 'Password berhasil diganti dan sesi di perangkat lain telah dicabut.'
         : 'Password berhasil diganti.',
       data: {
-        token,
+        authenticated: true,
         expiresIn,
         user: formatSafeUser(updatedUser),
         quota,
@@ -1052,7 +1068,7 @@ export async function changePassword(req, res, next) {
     if (!strength.valid) {
       return sendError(res, {
         status: 400,
-        message: strength.error,
+        message: strength.message || strength.error,
         error: 'WEAK_PASSWORD',
       });
     }
@@ -1075,13 +1091,15 @@ export async function changePassword(req, res, next) {
       },
     });
 
-    const token = signAuthToken(updatedUser, { expiresIn: '7d' });
+    const expiresIn = '7d';
+    const token = signAuthToken(updatedUser, { expiresIn });
+    setAuthCookie(res, req, token, { expiresIn });
     return sendSuccess(res, {
       message: revokeOtherSessions
         ? 'Password berhasil diubah dan seluruh sesi perangkat lain telah dicabut.'
         : 'Password berhasil diubah.',
       data: {
-        token,
+        authenticated: true,
         user: formatSafeUser(updatedUser),
       },
     });
@@ -1100,11 +1118,13 @@ export async function revokeSessions(req, res, next) {
       data: { token_version: { increment: 1 } },
     });
 
-    const token = signAuthToken(updatedUser, { expiresIn: '7d' });
+    const expiresIn = '7d';
+    const token = signAuthToken(updatedUser, { expiresIn });
+    setAuthCookie(res, req, token, { expiresIn });
     return sendSuccess(res, {
       message: 'Seluruh sesi login pada perangkat lain berhasil dicabut. Perangkat ini tetap terhubung.',
       data: {
-        token,
+        authenticated: true,
         tokenVersion: updatedUser.token_version,
         user: formatSafeUser(updatedUser),
       },

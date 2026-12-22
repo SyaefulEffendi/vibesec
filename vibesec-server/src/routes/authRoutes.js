@@ -4,6 +4,7 @@ import {
   completeRegister,
   getMe,
   login,
+  logout,
   requestRegisterOtp,
   requestResetOtp,
   resetPassword,
@@ -22,8 +23,9 @@ authRouter.post('/register/request-otp', otpIpRateLimiter, requestRegisterOtp);
 authRouter.post('/register/verify-otp', verifyRegisterOtp);
 authRouter.post('/register/complete', completeRegister);
 
-// Login, Profil & Keamanan Sesi (Figma 07 & Sesi 27)
+// Login, Logout, Profil & Keamanan Sesi (Figma 07 & Sesi 27)
 authRouter.post('/login', loginIpRateLimiter, login);
+authRouter.post('/logout', logout);
 authRouter.get('/me', requireAuth, getMe);
 authRouter.patch('/profile', requireAuth, updateProfile);
 authRouter.post('/change-password', requireAuth, changePassword);

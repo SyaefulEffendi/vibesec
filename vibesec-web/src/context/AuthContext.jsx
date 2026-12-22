@@ -3,6 +3,14 @@ import { apiClient } from '../services/apiClient';
 
 const AuthContext = createContext(null);
 
+function purgeLegacyLocalToken() {
+  try {
+    localStorage.removeItem('vibesec_token');
+  } catch {
+    // Abaikan jika storage dibatasi
+  }
+}
+
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [quota, setQuota] = useState(null);
@@ -10,28 +18,21 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(true);
 
   const clearSession = useCallback(() => {
-    localStorage.removeItem('vibesec_token');
+    purgeLegacyLocalToken();
     setUser(null);
     setQuota(null);
     setActiveScanSession(null);
   }, []);
 
-  const setAuthSession = useCallback(({ token, user: nextUser, quota: nextQuota, activeScanSession: nextScan }) => {
-    if (token) {
-      localStorage.setItem('vibesec_token', token);
-    }
+  const setAuthSession = useCallback(({ user: nextUser, quota: nextQuota, activeScanSession: nextScan }) => {
+    purgeLegacyLocalToken();
     if (nextUser) setUser(nextUser);
     if (nextQuota !== undefined) setQuota(nextQuota);
     if (nextScan !== undefined) setActiveScanSession(nextScan);
   }, []);
 
   const refreshMe = useCallback(async () => {
-    const token = localStorage.getItem('vibesec_token');
-    if (!token) {
-      setLoading(false);
-      return null;
-    }
-
+    purgeLegacyLocalToken();
     try {
       const { data } = await apiClient.get('/auth/me');
       if (data?.success && data?.data?.user) {
@@ -61,9 +62,8 @@ export function AuthProvider({ children }) {
         password,
         rememberMe,
       });
-      if (data?.success && data?.data?.token) {
+      if (data?.success && data?.data?.user) {
         setAuthSession({
-          token: data.data.token,
           user: data.data.user,
           quota: data.data.quota,
           activeScanSession: data.data.activeScanSession ?? null,
@@ -74,8 +74,14 @@ export function AuthProvider({ children }) {
     [setAuthSession]
   );
 
-  const logout = useCallback(() => {
-    clearSession();
+  const logout = useCallback(async () => {
+    try {
+      await apiClient.post('/auth/logout');
+    } catch {
+      // Tetap bersihkan state lokal meskipun jaringan terputus
+    } finally {
+      clearSession();
+    }
   }, [clearSession]);
 
   return (

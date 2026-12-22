@@ -62,8 +62,8 @@ export default function SettingsPage() {
         confirmPassword,
         revokeOtherSessions: revokeOthersOnChange,
       });
-      if (data?.data?.token) {
-        setAuthSession({ token: data.data.token, user: data.data.user });
+      if (data?.data?.user) {
+        setAuthSession({ user: data.data.user });
       }
       setCurrentPassword('');
       setNewPassword('');
@@ -81,8 +81,8 @@ export default function SettingsPage() {
     setRevokeMsg('');
     try {
       const { data } = await apiClient.post('/auth/revoke-sessions');
-      if (data?.data?.token) {
-        setAuthSession({ token: data.data.token, user: data.data.user });
+      if (data?.data?.user) {
+        setAuthSession({ user: data.data.user });
       }
       setRevokeMsg(
         data?.message || 'Seluruh sesi login pada perangkat lain telah dicabut.'

@@ -41,8 +41,8 @@ export function AppShell({ totalAudits = 0, children }) {
     ...(isAdmin ? [{ to: '/admin', label: 'Panel Admin', icon: ShieldAlert }] : []),
   ];
 
-  function handleLogout() {
-    logout();
+  async function handleLogout() {
+    await logout();
     navigate('/login', { replace: true });
   }
 

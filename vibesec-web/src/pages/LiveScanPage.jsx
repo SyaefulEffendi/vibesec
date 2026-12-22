@@ -120,8 +120,7 @@ export default function LiveScanPage() {
       return undefined;
     }
 
-    const jwtToken = localStorage.getItem('vibesec_token');
-    const socket = createScanSocket(jwtToken);
+    const socket = createScanSocket();
     socketRef.current = socket;
 
     socket.on('connect', () => {

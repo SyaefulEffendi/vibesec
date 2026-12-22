@@ -1,5 +1,6 @@
 import jwt from 'jsonwebtoken';
 import { prisma } from '../config/prisma.js';
+import { AUTH_COOKIE_NAME, parseCookieHeader } from '../middlewares/authMiddleware.js';
 import { incrementUserDailyScanCount } from '../middlewares/quotaMiddleware.js';
 import { enrichFindingsWithRemediation } from '../services/geminiRemediation.js';
 import { calculateSecurityScore } from '../services/scoreCalculator.js';
@@ -222,10 +223,11 @@ export function initScanSocket(io) {
       socket.emit('pong:vibesec', { ok: true, timestamp: new Date().toISOString() });
     });
 
-    // === 1. DASHBOARD WEB JOIN ROOM (Terautentikasi JWT & Ownership Check) ===
+    // === 1. DASHBOARD WEB JOIN ROOM (Terautentikasi HttpOnly Cookie / JWT & Ownership Check) ===
     socket.on('dashboard:join', async ({ sessionToken } = {}, ack) => {
       try {
-        const jwtToken = socket.handshake.auth?.token;
+        const handshakeCookies = parseCookieHeader(socket.handshake.headers?.cookie);
+        const jwtToken = handshakeCookies[AUTH_COOKIE_NAME] || socket.handshake.auth?.token;
         const user = await authenticateDashboardSocket(jwtToken);
         if (!user) {
           const err = { ok: false, error: 'UNAUTHORIZED', message: 'Sesi login tidak valid.' };

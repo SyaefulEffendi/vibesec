@@ -18,8 +18,17 @@ export async function ensureOverlayInjected(page) {
     statusBar.id = 'vibesec-status-bar';
     statusBar.style.cssText =
       'position:fixed;top:0;left:0;right:0;background:#191A23;color:#B9FF66;padding:8px 16px;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:space-between;border-bottom:2px solid #B9FF66;box-shadow:0 4px 12px rgba(0,0,0,0.22);pointer-events:none;z-index:2147483647;';
-    statusBar.innerHTML =
-      '<span id="vibesec-status-left">Overlay VibeSec: menginisialisasi...</span><span id="vibesec-status-right" style="color:#9A9CA8;font-weight:400;"></span>';
+
+    const statusLeft = document.createElement('span');
+    statusLeft.id = 'vibesec-status-left';
+    statusLeft.textContent = 'Overlay VibeSec: menginisialisasi...';
+
+    const statusRight = document.createElement('span');
+    statusRight.id = 'vibesec-status-right';
+    statusRight.style.cssText = 'color:#9A9CA8;font-weight:400;';
+
+    statusBar.appendChild(statusLeft);
+    statusBar.appendChild(statusRight);
 
     // Moving Acid Lime bounding box (Figma 01 & 02)
     const bbox = document.createElement('div');

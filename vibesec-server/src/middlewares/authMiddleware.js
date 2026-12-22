@@ -2,12 +2,81 @@ import jwt from 'jsonwebtoken';
 import { prisma } from '../config/prisma.js';
 import { sendError } from '../utils/apiResponse.js';
 
+export const AUTH_COOKIE_NAME = 'vibesec_session';
+
 function getJwtSecret() {
   const secret = process.env.JWT_SECRET;
   if (!secret || secret.trim().length < 16) {
     throw new Error('JWT_SECRET belum dikonfigurasi dengan benar di .env.');
   }
   return secret;
+}
+
+export function parseCookieHeader(cookieHeader = '') {
+  const cookies = {};
+  if (!cookieHeader || typeof cookieHeader !== 'string') return cookies;
+  for (const part of cookieHeader.split(';')) {
+    const eqIdx = part.indexOf('=');
+    if (eqIdx <= 0) continue;
+    const key = part.slice(0, eqIdx).trim();
+    const rawVal = part.slice(eqIdx + 1).trim();
+    if (!key) continue;
+    try {
+      cookies[key] = decodeURIComponent(rawVal);
+    } catch {
+      cookies[key] = rawVal;
+    }
+  }
+  return cookies;
+}
+
+function isHttpsRequest(req) {
+  const forwardedProto = String(req?.headers?.['x-forwarded-proto'] || '')
+    .split(',')[0]
+    .trim()
+    .toLowerCase();
+  return Boolean(req?.secure || forwardedProto === 'https');
+}
+
+function parseExpiresInMs(expiresIn = '7d') {
+  const str = String(expiresIn || '7d').trim().toLowerCase();
+  const match = /^(\d+)\s*([smhd])$/.exec(str);
+  if (!match) return 7 * 24 * 60 * 60 * 1000;
+  const amount = Number(match[1]);
+  const unit = match[2];
+  const multipliers = { s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000 };
+  return amount * (multipliers[unit] || 86_400_000);
+}
+
+export function setAuthCookie(res, req, token, { expiresIn = '7d' } = {}) {
+  res.cookie(AUTH_COOKIE_NAME, token, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: isHttpsRequest(req),
+    path: '/',
+    maxAge: parseExpiresInMs(expiresIn),
+  });
+}
+
+export function clearAuthCookie(res, req) {
+  res.clearCookie(AUTH_COOKIE_NAME, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: isHttpsRequest(req),
+    path: '/',
+  });
+}
+
+export function extractAuthTokenFromRequest(req) {
+  const cookies = parseCookieHeader(req?.headers?.cookie);
+  if (cookies[AUTH_COOKIE_NAME]) {
+    return cookies[AUTH_COOKIE_NAME];
+  }
+  const authHeader = req?.headers?.authorization || '';
+  if (authHeader.startsWith('Bearer ')) {
+    return authHeader.slice(7).trim();
+  }
+  return '';
 }
 
 export function signAuthToken(user, { expiresIn } = {}) {
@@ -27,26 +96,16 @@ export function signAuthToken(user, { expiresIn } = {}) {
 }
 
 /**
- * Middleware proteksi route berbasis JWT + validasi token_version.
- * Memastikan sesi lama langsung tidak berlaku jika pengguna mencabut sesi
- * perangkat lain (FR-AUTH-04).
+ * Middleware proteksi route berbasis JWT (HttpOnly Cookie utama + fallback Bearer)
+ * disertai validasi token_version agar sesi perangkat lain bisa dicabut seketika (FR-AUTH-04).
  */
 export async function requireAuth(req, res, next) {
   try {
-    const authHeader = req.headers.authorization || '';
-    if (!authHeader.startsWith('Bearer ')) {
-      return sendError(res, {
-        status: 401,
-        message: 'Sesi login diperlukan. Silakan masuk terlebih dahulu.',
-        error: 'UNAUTHORIZED',
-      });
-    }
-
-    const token = authHeader.slice(7).trim();
+    const token = extractAuthTokenFromRequest(req);
     if (!token) {
       return sendError(res, {
         status: 401,
-        message: 'Token autentikasi kosong atau tidak valid.',
+        message: 'Sesi login diperlukan. Silakan masuk terlebih dahulu.',
         error: 'UNAUTHORIZED',
       });
     }

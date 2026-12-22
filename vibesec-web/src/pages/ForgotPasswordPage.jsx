@@ -250,9 +250,8 @@ export default function ForgotPasswordPage() {
       });
 
       const payload = data?.data || {};
-      if (data?.success && payload.token) {
+      if (data?.success && payload.user) {
         setAuthSession({
-          token: payload.token,
           user: payload.user,
           quota: payload.quota,
           activeScanSession: null,

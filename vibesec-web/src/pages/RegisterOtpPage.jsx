@@ -239,9 +239,8 @@ export default function RegisterOtpPage() {
         confirmPassword,
       });
 
-      if (data?.success && data?.data?.token) {
+      if (data?.success && data?.data?.user) {
         setAuthSession({
-          token: data.data.token,
           user: data.data.user,
           quota: data.data.quota,
           activeScanSession: null,

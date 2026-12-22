@@ -30,7 +30,7 @@ import { preflightLocalSastFolder, runLocalSastScan } from '../src/sast/index.js
 import { verifyFingerprintMatchesTarget } from '../src/sast/projectMatcher.js';
 import { pickNativeProjectFolder } from '../src/utils/nativeFolderPicker.js';
 
-const AGENT_VERSION = '3.0.2';
+const AGENT_VERSION = '3.0.3';
 
 function parseArgs(argv) {
   const result = {
