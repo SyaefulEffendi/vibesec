@@ -30,7 +30,7 @@ import { preflightLocalSastFolder, runLocalSastScan } from '../src/sast/index.js
 import { verifyFingerprintMatchesTarget } from '../src/sast/projectMatcher.js';
 import { pickNativeProjectFolder } from '../src/utils/nativeFolderPicker.js';
 
-const AGENT_VERSION = '3.0.3';
+const AGENT_VERSION = '3.0.4';
 
 function parseArgs(argv) {
   const result = {
@@ -106,16 +106,21 @@ function waitForInteractiveResume({ page, socket, shouldStop }) {
     };
     socket.on('agent:resume_post_auth', onSocketResume);
 
-    // Polling tombol di dalam banner Chromium
+    // Polling tombol di dalam banner Chromium + pastikan banner muncul ulang setelah navigasi penuh
     pollTimer = setInterval(async () => {
       if (shouldStop()) {
         finish('stop');
         return;
       }
       try {
-        const decision = await page.evaluate(() => window.__VIBESEC_PAUSE_DECISION__ || null);
-        if (decision === 'continue' || decision === 'skip') {
-          finish(decision);
+        const state = await page.evaluate(() => ({
+          decision: window.__VIBESEC_PAUSE_DECISION__ || null,
+          hasBanner: Boolean(document.getElementById('vibesec-login-pause')),
+        }));
+        if (state.decision === 'continue' || state.decision === 'skip') {
+          finish(state.decision);
+        } else if (!state.hasBanner) {
+          await showLoginPauseBanner(page);
         }
       } catch {
         // Halaman mungkin sedang reload saat user submit form login

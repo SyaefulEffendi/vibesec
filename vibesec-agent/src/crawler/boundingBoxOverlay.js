@@ -107,7 +107,9 @@ export async function clearHighlight(page) {
 }
 
 /**
- * Menampilkan panel jeda interaktif Login Manual di bagian atas jendela Chromium (FR-DAST-03).
+ * Menampilkan panel jeda interaktif Login Manual mengambang di bagian bawah jendela Chromium (FR-DAST-03)
+ * agar tidak pernah menutupi navbar/tombol Login di bagian atas website target.
+ * Dilengkapi tombol Pindah Atas/Bawah dan Perkecil (collapse) ke sudut kanan bawah.
  */
 export async function showLoginPauseBanner(page) {
   try {
@@ -117,29 +119,54 @@ export async function showLoginPauseBanner(page) {
     await page.evaluate(() => {
       window.__VIBESEC_PAUSE_DECISION__ = null;
 
+      // Sembunyikan status bar atas sementara agar navbar website target tidak tertutup sama sekali
+      const statusBar = document.getElementById('vibesec-status-bar');
+      if (statusBar) statusBar.style.display = 'none';
+
       const existing = document.getElementById('vibesec-login-pause');
       if (existing) existing.remove();
+
+      let placement = 'bottom'; // 'bottom' | 'top'
+      let minimized = false;
 
       const banner = document.createElement('div');
       banner.id = 'vibesec-login-pause';
       banner.setAttribute('data-vibesec-ignore', 'true');
-      banner.style.cssText =
-        'position:fixed;top:0;left:0;right:0;background:#B9FF66;color:#191A23;border-bottom:2.5px solid #191A23;padding:12px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;z-index:2147483647;pointer-events:auto;font-family:system-ui,-apple-system,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,0.2);';
+
+      const applyBannerLayout = () => {
+        if (minimized) {
+          banner.style.cssText =
+            'position:fixed;bottom:14px;right:14px;left:auto;top:auto;transform:none;background:#191A23;color:#B9FF66;border:2px solid #B9FF66;border-radius:999px;padding:8px 14px;display:flex;align-items:center;gap:10px;z-index:2147483647;pointer-events:auto;font-family:system-ui,-apple-system,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,0.28);';
+          fullWrap.style.display = 'none';
+          miniWrap.style.display = 'flex';
+        } else {
+          const verticalPos = placement === 'top' ? 'top:14px;bottom:auto;' : 'bottom:14px;top:auto;';
+          banner.style.cssText =
+            `position:fixed;${verticalPos}left:50%;right:auto;transform:translateX(-50%);width:min(960px,calc(100vw - 28px));background:#B9FF66;color:#191A23;border:2.5px solid #191A23;border-radius:14px;padding:10px 14px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;z-index:2147483647;pointer-events:auto;font-family:system-ui,-apple-system,sans-serif;box-shadow:0 10px 28px rgba(0,0,0,0.26);`;
+          fullWrap.style.display = 'flex';
+          miniWrap.style.display = 'none';
+          btnMove.textContent = placement === 'bottom' ? '⇅ Pindah ke Atas' : '⇅ Pindah ke Bawah';
+        }
+      };
+
+      const fullWrap = document.createElement('div');
+      fullWrap.style.cssText =
+        'display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;width:100%;';
 
       const msg = document.createElement('div');
-      msg.style.cssText = 'font-size:13.5px;font-weight:700;line-height:1.4;max-width:680px;';
+      msg.style.cssText = 'font-size:12.5px;font-weight:700;line-height:1.4;max-width:460px;';
       msg.textContent =
-        '⏸ Pemeriksaan halaman publik selesai. Silakan Login ke aplikasi Anda di bawah, lalu klik tombol [Lanjutkan Pemeriksaan Fase 2].';
+        '⏸ Jeda Login Manual: silakan masuk ke aplikasimu, lalu klik [Lanjutkan Fase 2].';
 
       const actions = document.createElement('div');
-      actions.style.cssText = 'display:flex;align-items:center;gap:10px;flex-wrap:wrap;';
+      actions.style.cssText = 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;';
 
       const btnContinue = document.createElement('button');
       btnContinue.type = 'button';
       btnContinue.id = 'vibesec-btn-continue';
-      btnContinue.textContent = 'Lanjutkan Pemeriksaan Fase 2 ↗';
+      btnContinue.textContent = 'Lanjutkan Fase 2 ↗';
       btnContinue.style.cssText =
-        'background:#191A23;color:#B9FF66;border:2px solid #191A23;border-radius:10px;padding:9px 16px;font-size:13px;font-weight:700;cursor:pointer;';
+        'background:#191A23;color:#B9FF66;border:2px solid #191A23;border-radius:9px;padding:7px 13px;font-size:12.5px;font-weight:700;cursor:pointer;';
       btnContinue.onclick = () => {
         window.__VIBESEC_PAUSE_DECISION__ = 'continue';
       };
@@ -147,18 +174,67 @@ export async function showLoginPauseBanner(page) {
       const btnSkip = document.createElement('button');
       btnSkip.type = 'button';
       btnSkip.id = 'vibesec-btn-skip';
-      btnSkip.textContent = 'Lewati — Aplikasi Tanpa Login';
+      btnSkip.textContent = 'Lewati (Tanpa Login)';
       btnSkip.style.cssText =
-        'background:#FFFFFF;color:#191A23;border:2px solid #191A23;border-radius:10px;padding:9px 14px;font-size:12.5px;font-weight:700;cursor:pointer;';
+        'background:#FFFFFF;color:#191A23;border:2px solid #191A23;border-radius:9px;padding:7px 11px;font-size:12px;font-weight:700;cursor:pointer;';
       btnSkip.onclick = () => {
         window.__VIBESEC_PAUSE_DECISION__ = 'skip';
       };
 
+      const btnMove = document.createElement('button');
+      btnMove.type = 'button';
+      btnMove.id = 'vibesec-btn-move';
+      btnMove.style.cssText =
+        'background:rgba(255,255,255,0.72);color:#191A23;border:1.5px solid #191A23;border-radius:9px;padding:7px 10px;font-size:11.5px;font-weight:700;cursor:pointer;';
+      btnMove.onclick = () => {
+        placement = placement === 'bottom' ? 'top' : 'bottom';
+        applyBannerLayout();
+      };
+
+      const btnMinimize = document.createElement('button');
+      btnMinimize.type = 'button';
+      btnMinimize.id = 'vibesec-btn-minimize';
+      btnMinimize.textContent = '— Perkecil';
+      btnMinimize.style.cssText =
+        'background:rgba(255,255,255,0.72);color:#191A23;border:1.5px solid #191A23;border-radius:9px;padding:7px 10px;font-size:11.5px;font-weight:700;cursor:pointer;';
+      btnMinimize.onclick = () => {
+        minimized = true;
+        applyBannerLayout();
+      };
+
       actions.appendChild(btnContinue);
       actions.appendChild(btnSkip);
-      banner.appendChild(msg);
-      banner.appendChild(actions);
+      actions.appendChild(btnMove);
+      actions.appendChild(btnMinimize);
+      fullWrap.appendChild(msg);
+      fullWrap.appendChild(actions);
+
+      // Tampilan ringkas (pill kecil di sudut kanan bawah) saat diperkecil
+      const miniWrap = document.createElement('div');
+      miniWrap.style.cssText = 'display:none;align-items:center;gap:8px;';
+
+      const miniLabel = document.createElement('span');
+      miniLabel.style.cssText = 'font-size:12px;font-weight:700;';
+      miniLabel.textContent = '⏸ Jeda Login VibeSec';
+
+      const btnExpand = document.createElement('button');
+      btnExpand.type = 'button';
+      btnExpand.id = 'vibesec-btn-expand';
+      btnExpand.textContent = 'Buka';
+      btnExpand.style.cssText =
+        'background:#B9FF66;color:#191A23;border:1.5px solid #191A23;border-radius:999px;padding:4px 10px;font-size:11.5px;font-weight:700;cursor:pointer;';
+      btnExpand.onclick = () => {
+        minimized = false;
+        applyBannerLayout();
+      };
+
+      miniWrap.appendChild(miniLabel);
+      miniWrap.appendChild(btnExpand);
+
+      banner.appendChild(fullWrap);
+      banner.appendChild(miniWrap);
       document.documentElement.appendChild(banner);
+      applyBannerLayout();
     });
   } catch {
     // noop
@@ -170,6 +246,8 @@ export async function removeLoginPauseBanner(page) {
     await page.evaluate(() => {
       const el = document.getElementById('vibesec-login-pause');
       if (el) el.remove();
+      const statusBar = document.getElementById('vibesec-status-bar');
+      if (statusBar) statusBar.style.display = 'flex';
       window.__VIBESEC_PAUSE_DECISION__ = null;
     });
   } catch {
