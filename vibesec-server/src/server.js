@@ -26,6 +26,7 @@ app.set('trust proxy', 1);
 const server = http.createServer(app);
 
 const io = new SocketIOServer(server, {
+  maxHttpBufferSize: 15 * 1024 * 1024,
   cors: {
     origin: CORS_ORIGIN_OPTION,
     methods: ['GET', 'POST'],

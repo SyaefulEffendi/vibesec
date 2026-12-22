@@ -30,7 +30,7 @@ import { preflightLocalSastFolder, runLocalSastScan } from '../src/sast/index.js
 import { verifyFingerprintMatchesTarget } from '../src/sast/projectMatcher.js';
 import { pickNativeProjectFolder } from '../src/utils/nativeFolderPicker.js';
 
-const AGENT_VERSION = '3.0.1';
+const AGENT_VERSION = '3.0.2';
 
 function parseArgs(argv) {
   const result = {
@@ -155,10 +155,10 @@ async function main() {
   }).start();
 
   const socket = io(args.server, {
-    transports: ['websocket', 'polling'],
+    transports: ['polling', 'websocket'],
     reconnection: true,
     reconnectionAttempts: 5,
-    timeout: 10_000,
+    timeout: 15_000,
   });
 
   const emitLog = (level, message, extra = {}) => {

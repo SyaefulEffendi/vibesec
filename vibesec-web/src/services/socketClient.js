@@ -7,7 +7,7 @@ export const SOCKET_URL =
 export function createScanSocket(token) {
   return io(SOCKET_URL, {
     autoConnect: false,
-    transports: ['websocket', 'polling'],
+    transports: ['polling', 'websocket'],
     auth: token ? { token } : undefined,
   });
 }
