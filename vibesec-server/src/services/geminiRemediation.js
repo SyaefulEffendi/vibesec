@@ -24,7 +24,7 @@ const BATCH_RESPONSE_JSON_SCHEMA = {
 
 const SYSTEM_INSTRUCTION = [
   'Anda adalah konsultan keamanan web (AppSec) berbahasa Indonesia yang ramah pemula untuk mahasiswa dan developer vibe-coding.',
-  'Tugas Anda: menerjemahkan hasil audit Hybrid DAST & Local SAST (OWASP Top 10) ke dalam penjelasan bahasa awam yang jernih, rekomendasi perbaikan bernomor (1. 2. 3.), serta AI Fix Prompt siap tempel untuk Cursor/Copilot/Antigravity.',
+  'Tugas Anda: menerjemahkan hasil audit Hybrid DAST & Local SAST (OWASP Top 10:2025) ke dalam penjelasan bahasa awam yang jernih, rekomendasi perbaikan bernomor (1. 2. 3.), serta AI Fix Prompt siap tempel untuk Cursor/Copilot/Antigravity.',
   'Aturan wajib:',
   '1. Seluruh output HARUS berbahasa Indonesia baku yang mudah dipahami.',
   '2. Untuk status_badge "LULUS", jelaskan secara singkat mengapa aplikasi aman pada aspek tersebut dan set ai_fix_prompt menjadi null.',

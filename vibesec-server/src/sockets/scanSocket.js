@@ -4,6 +4,7 @@ import { AUTH_COOKIE_NAME, parseCookieHeader } from '../middlewares/authMiddlewa
 import { incrementUserDailyScanCount } from '../middlewares/quotaMiddleware.js';
 import { enrichFindingsWithRemediation } from '../services/geminiRemediation.js';
 import { calculateSecurityScore } from '../services/scoreCalculator.js';
+import { normalizeOwaspCategory, toOwasp2025ShortCode } from '../utils/owaspTaxonomy.js';
 
 const MAX_LOG_ENTRIES = 200;
 const AGENT_RECONNECT_WINDOW_MS = 2 * 60 * 1000; // 2 menit sesuai Figma 13
@@ -21,14 +22,6 @@ const ALLOWED_AGENT_STATUSES = new Set([
 
 const ALLOWED_DETECTION_SOURCES = new Set(['DAST', 'SAST', 'HYBRID']);
 const ALLOWED_SCAN_MODES = new Set(['DAST_ONLY', 'HYBRID_DAST_SAST']);
-
-const ALLOWED_OWASP_CATEGORIES = new Set([
-  'A01_BROKEN_ACCESS_CONTROL',
-  'A02_CRYPTOGRAPHIC_FAILURES',
-  'A03_INJECTION',
-  'A05_SECURITY_MISCONFIGURATION',
-  'A07_AUTH_FAILURES',
-]);
 const ALLOWED_STATUS_BADGES = new Set(['PERINGATAN', 'INFO', 'LULUS']);
 const ALLOWED_SEVERITIES = new Set(['CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'NONE']);
 
@@ -588,7 +581,9 @@ export function initScanSocket(io) {
       const entry = appendRoomLog(state, {
         level: payload.level || 'info',
         message: payload.message || '',
-        owasp: payload.owasp || null,
+        owasp: payload.owasp
+          ? toOwasp2025ShortCode(payload.owasp, payload.ruleCode) || payload.owasp
+          : null,
         badge: payload.badge || null,
       });
 
@@ -658,37 +653,42 @@ export function initScanSocket(io) {
             ? [...rawFindings, ...state.precomputedSast.findings]
             : rawFindings;
         const sanitizedFindings = mergedRawFindings
-          .filter(
-            (f) =>
-              f &&
-              ALLOWED_OWASP_CATEGORIES.has(f.owasp_category) &&
-              ALLOWED_STATUS_BADGES.has(f.status_badge) &&
-              ALLOWED_SEVERITIES.has(f.severity)
-          )
-          .slice(0, 120)
-          .map((f) => ({
-            rule_code: String(f.rule_code).slice(0, 50),
-            owasp_category: f.owasp_category,
-            detection_source: ALLOWED_DETECTION_SOURCES.has(f.detection_source)
-              ? f.detection_source
-              : String(f.rule_code || '').startsWith('SAST_')
-                ? 'SAST'
-                : 'DAST',
-            status_badge: f.status_badge,
-            severity: f.severity,
-            check_title: String(f.check_title || f.rule_code).slice(0, 200),
-            technical_detail: String(f.technical_detail || '').slice(0, 2000),
-            target_origin: f.target_origin ? String(f.target_origin).slice(0, 120) : null,
-            target_url: f.target_url ? String(f.target_url).slice(0, 255) : null,
-            element_selector: f.element_selector ? String(f.element_selector).slice(0, 300) : null,
-            evidence_payload: f.evidence_payload ? String(f.evidence_payload).slice(0, 2000) : null,
-            file_path: f.file_path ? String(f.file_path).replace(/\\/g, '/').slice(0, 500) : null,
-            line_number:
-              Number.isInteger(Number(f.line_number)) && Number(f.line_number) > 0
-                ? Number(f.line_number)
-                : null,
-            code_snippet: f.code_snippet ? String(f.code_snippet).slice(0, 3000) : null,
-          }));
+          .map((f) => {
+            if (!f) return null;
+            const normalizedCategory = normalizeOwaspCategory(f.owasp_category);
+            if (
+              !normalizedCategory ||
+              !ALLOWED_STATUS_BADGES.has(f.status_badge) ||
+              !ALLOWED_SEVERITIES.has(f.severity)
+            ) {
+              return null;
+            }
+            return {
+              rule_code: String(f.rule_code).slice(0, 50),
+              owasp_category: normalizedCategory,
+              detection_source: ALLOWED_DETECTION_SOURCES.has(f.detection_source)
+                ? f.detection_source
+                : String(f.rule_code || '').startsWith('SAST_')
+                  ? 'SAST'
+                  : 'DAST',
+              status_badge: f.status_badge,
+              severity: f.severity,
+              check_title: String(f.check_title || f.rule_code).slice(0, 200),
+              technical_detail: String(f.technical_detail || '').slice(0, 2000),
+              target_origin: f.target_origin ? String(f.target_origin).slice(0, 120) : null,
+              target_url: f.target_url ? String(f.target_url).slice(0, 255) : null,
+              element_selector: f.element_selector ? String(f.element_selector).slice(0, 300) : null,
+              evidence_payload: f.evidence_payload ? String(f.evidence_payload).slice(0, 2000) : null,
+              file_path: f.file_path ? String(f.file_path).replace(/\\/g, '/').slice(0, 500) : null,
+              line_number:
+                Number.isInteger(Number(f.line_number)) && Number(f.line_number) > 0
+                  ? Number(f.line_number)
+                  : null,
+              code_snippet: f.code_snippet ? String(f.code_snippet).slice(0, 3000) : null,
+            };
+          })
+          .filter(Boolean)
+          .slice(0, 120);
 
         const hasSastFindings = sanitizedFindings.some((f) => f.detection_source !== 'DAST');
         const finalScanMode = ALLOWED_SCAN_MODES.has(payload.scanMode)

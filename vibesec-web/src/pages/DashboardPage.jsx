@@ -11,10 +11,10 @@ import { apiClient } from '../services/apiClient';
 
 const OWASP_PREVIEW = [
   { code: 'A01', label: 'Broken Access', desc: 'Halaman privat yang bisa dibuka tanpa login, CORS terbuka' },
-  { code: 'A02', label: 'Crypto & Secrets', desc: 'API key yang ikut terbawa ke JavaScript browser' },
-  { code: 'A03', label: 'Injection', desc: 'Form yang bisa disusupi XSS atau SQL injection' },
-  { code: 'A05', label: 'Misconfig', desc: 'Header keamanan, file .env dan .git yang terbuka' },
-  { code: 'A07', label: 'Auth', desc: 'Cookie sesi tanpa HttpOnly, login tanpa batas percobaan' },
+  { code: 'A02', label: 'Misconfiguration', desc: 'Header keamanan, file .env dan .git yang terbuka, mode debug' },
+  { code: 'A04', label: 'Crypto & Secrets', desc: 'API key / secret tertanam di kode, JS browser, atau query URL' },
+  { code: 'A05', label: 'Injection', desc: 'Form atau kode yang rentan XSS, SQL injection, atau eval()' },
+  { code: 'A07', label: 'Authentication', desc: 'Cookie sesi tanpa HttpOnly/SameSite, login tanpa rate limit' },
 ];
 
 function formatDateId(dateInput = new Date()) {
@@ -242,7 +242,7 @@ export default function DashboardPage() {
                 Halo, {firstName}. Mau audit apa hari ini?
               </h1>
               <p className="mt-1 text-[13px] text-[#5C5E6B]">
-                {formatDateId()} · Pure DAST berbasis OWASP Top 10
+                {formatDateId()} · Hybrid DAST &amp; Local SAST berbasis OWASP Top 10:2025
               </p>
             </div>
 

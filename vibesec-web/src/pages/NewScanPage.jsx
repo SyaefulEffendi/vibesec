@@ -6,9 +6,9 @@ import { OwaspTag } from '../components/ui/OwaspTag';
 
 const OWASP_RULES = [
   { code: 'A01', desc: 'Bypass halaman/API privat (Incognito) & audit konfigurasi CORS' },
-  { code: 'A02', desc: 'API Key bocor di bundel JS / storage (Entropy), HSTS, & secret URL' },
-  { code: 'A03', desc: 'Safe probing Reflected/DOM XSS & Error-Based SQL/NoSQL Injection' },
-  { code: 'A05', desc: 'HTTP Security Headers & probing /.env, /.git/config, stack trace' },
+  { code: 'A02', desc: 'HTTP Security Headers, probing /.env & /.git/config, serta mode debug' },
+  { code: 'A04', desc: 'API Key bocor di kode/bundel JS/storage (Entropy), HSTS, & secret URL' },
+  { code: 'A05', desc: 'Safe probing Reflected/DOM XSS, SQL/NoSQL Injection, & sink kode' },
   { code: 'A07', desc: 'Cookie HttpOnly/SameSite/Secure, form auth, & rate limit login' },
 ];
 
@@ -43,7 +43,7 @@ export default function NewScanPage() {
 
           <div className="space-y-4 xl:col-span-4">
             <Card variant="dark" shadow="none" className="p-6">
-              <h2 className="text-[16px] font-bold text-white">5 Kategori OWASP (DAST + SAST)</h2>
+              <h2 className="text-[16px] font-bold text-white">Kategori OWASP Top 10:2025</h2>
               <p className="mt-1 text-[12.5px] leading-relaxed text-[#9A9CA8]">
                 Pengujian runtime dilakukan via Playwright, dan pada mode Hybrid dilengkapi analisis kode lokal (AST + Entropy) tanpa upload file.
               </p>

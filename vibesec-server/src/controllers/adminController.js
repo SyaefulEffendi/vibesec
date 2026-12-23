@@ -2,15 +2,10 @@ import { getGeminiModelChain, isGeminiConfigured } from '../config/gemini.js';
 import { prisma } from '../config/prisma.js';
 import { ACTIVE_SCAN_STATUSES, getUserQuotaStatus } from '../middlewares/quotaMiddleware.js';
 import { sendError, sendSuccess } from '../utils/apiResponse.js';
+import { OWASP_2025_LABELS } from '../utils/owaspTaxonomy.js';
 import { getTodayWibDateString } from '../utils/wibDate.js';
 
-const OWASP_LABELS = {
-  A01_BROKEN_ACCESS_CONTROL: 'A01 Broken Access',
-  A02_CRYPTOGRAPHIC_FAILURES: 'A02 Crypto & Secrets',
-  A03_INJECTION: 'A03 Injection',
-  A05_SECURITY_MISCONFIGURATION: 'A05 Misconfig',
-  A07_AUTH_FAILURES: 'A07 Auth',
-};
+const OWASP_LABELS = OWASP_2025_LABELS;
 
 function escapeCsvCell(value) {
   let str = value === null || value === undefined ? '' : String(value);

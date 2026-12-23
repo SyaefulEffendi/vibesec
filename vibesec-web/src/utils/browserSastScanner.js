@@ -718,13 +718,13 @@ export function analyzeCollectedProjectFiles({ folderName, files, markerFound })
     }
   }
 
-  // Emit Hardcoded Secrets (A02)
+  // Emit Hardcoded Secrets (A04:2025 Cryptographic Failures)
   if (secretHits.length > 0) {
     for (const hit of secretHits.slice(0, 3)) {
       findings.push(
         makeFinding({
           rule_code: 'SAST_A02_HARDCODED_SECRET',
-          owasp_category: 'A02_CRYPTOGRAPHIC_FAILURES',
+          owasp_category: 'A04_CRYPTOGRAPHIC_FAILURES',
           status_badge: 'PERINGATAN',
           severity: 'CRITICAL',
           check_title: `[SAST] Hardcoded ${hit.kind} (${hit.masked}) di ${hit.filePath}:${hit.lineNumber}`,
@@ -741,7 +741,7 @@ export function analyzeCollectedProjectFiles({ folderName, files, markerFound })
     findings.push(
       makeFinding({
         rule_code: 'SAST_A02_HARDCODED_SECRET',
-        owasp_category: 'A02_CRYPTOGRAPHIC_FAILURES',
+        owasp_category: 'A04_CRYPTOGRAPHIC_FAILURES',
         status_badge: 'LULUS',
         severity: 'NONE',
         check_title: '[SAST] Tidak Ada Hardcoded API Key / Secret di Kode Sumber',
@@ -750,14 +750,14 @@ export function analyzeCollectedProjectFiles({ folderName, files, markerFound })
     );
   }
 
-  // Emit XSS Sinks (A03)
+  // Emit XSS Sinks (A05:2025 Injection)
   const xssItems = dedupeByFile(buckets.xss, 3);
   if (xssItems.length > 0) {
     for (const item of xssItems) {
       findings.push(
         makeFinding({
           rule_code: 'SAST_A03_XSS_DANGEROUS_SINK',
-          owasp_category: 'A03_INJECTION',
+          owasp_category: 'A05_INJECTION',
           status_badge: 'PERINGATAN',
           severity: 'HIGH',
           check_title: `[SAST] Sink HTML Berisiko XSS (${item.sink}) di ${item.filePath}:${item.lineNumber}`,
@@ -774,7 +774,7 @@ export function analyzeCollectedProjectFiles({ folderName, files, markerFound })
     findings.push(
       makeFinding({
         rule_code: 'SAST_A03_XSS_DANGEROUS_SINK',
-        owasp_category: 'A03_INJECTION',
+        owasp_category: 'A05_INJECTION',
         status_badge: 'LULUS',
         severity: 'NONE',
         check_title: '[SAST] Tidak Ada Sink XSS Berbahaya di Kode Sumber',
@@ -783,14 +783,14 @@ export function analyzeCollectedProjectFiles({ folderName, files, markerFound })
     );
   }
 
-  // Emit Raw SQL Concat (A03)
+  // Emit Raw SQL Concat (A05:2025 Injection)
   const sqliItems = dedupeByFile(buckets.sqli, 3);
   if (sqliItems.length > 0) {
     for (const item of sqliItems) {
       findings.push(
         makeFinding({
           rule_code: 'SAST_A03_RAW_SQL_CONCAT',
-          owasp_category: 'A03_INJECTION',
+          owasp_category: 'A05_INJECTION',
           status_badge: 'PERINGATAN',
           severity: 'CRITICAL',
           check_title: `[SAST] Potensi Raw SQL Concatenation (${item.sink}) di ${item.filePath}:${item.lineNumber}`,
@@ -807,7 +807,7 @@ export function analyzeCollectedProjectFiles({ folderName, files, markerFound })
     findings.push(
       makeFinding({
         rule_code: 'SAST_A03_RAW_SQL_CONCAT',
-        owasp_category: 'A03_INJECTION',
+        owasp_category: 'A05_INJECTION',
         status_badge: 'LULUS',
         severity: 'NONE',
         check_title: '[SAST] Tidak Ada Pola Raw SQL Concatenation di Kode Sumber',
@@ -820,7 +820,7 @@ export function analyzeCollectedProjectFiles({ folderName, files, markerFound })
     findings.push(
       makeFinding({
         rule_code: 'SAST_A03_CODE_EXEC_SINK',
-        owasp_category: 'A03_INJECTION',
+        owasp_category: 'A05_INJECTION',
         status_badge: 'PERINGATAN',
         severity: 'CRITICAL',
         check_title: `[SAST] Eksekusi Dinamis Berbahaya (${item.sink}) di ${item.filePath}:${item.lineNumber}`,
@@ -874,7 +874,7 @@ export function analyzeCollectedProjectFiles({ folderName, files, markerFound })
     findings.push(
       makeFinding({
         rule_code: 'SAST_A05_DEBUG_MISCONFIG',
-        owasp_category: 'A05_SECURITY_MISCONFIGURATION',
+        owasp_category: 'A02_SECURITY_MISCONFIGURATION',
         status_badge: 'PERINGATAN',
         severity: 'MEDIUM',
         check_title: `[SAST] Mode Debug Aktif (APP_DEBUG=true) di ${item.filePath}:${item.lineNumber}`,

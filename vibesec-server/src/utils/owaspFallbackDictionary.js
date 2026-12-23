@@ -1,10 +1,10 @@
 /**
- * Kamus Fallback Template OWASP Top 10 berbahasa Indonesia.
- * Digunakan otomatis apabila Gemini API tidak tersedia / terkena rate-limit (NFR Reliability)
+ * Kamus Fallback Template OWASP Top 10:2025 berbahasa Indonesia.
+ * Digunakan otomatis apabila VibeSec Agent AI tidak tersedia / terkena rate-limit (NFR Reliability)
  * dan menjadi seed awal tabel remediation_caches.
  */
 export const OWASP_FALLBACK_DICTIONARY = {
-  // === OWASP A01: Broken Access Control ===
+  // === OWASP A01:2025 — Broken Access Control ===
   'OWASP_A01_AUTH_BYPASS:PERINGATAN': {
     plain_explanation:
       'Halaman atau endpoint API internal tetap bisa dibuka tanpa login (sesi incognito mengembalikan 200 OK berisi data privat). Siapa pun yang menebak URL bisa langsung melihat atau mengubah data pengguna lain.',
@@ -36,7 +36,7 @@ export const OWASP_FALLBACK_DICTIONARY = {
     ai_fix_prompt: null,
   },
 
-  // === OWASP A02: Cryptographic Failures & Client Secret Exposure ===
+  // === OWASP A04:2025 — Cryptographic Failures (sebelumnya A02:2021) ===
   'OWASP_A02_CLIENT_SECRET_LEAK:PERINGATAN': {
     plain_explanation:
       'Ditemukan pola API Key atau secret token yang terekspos di kode JavaScript browser atau localStorage/sessionStorage. Siapa pun yang membuka DevTools bisa menyalin kunci rahasia tersebut dan menyalahgunakannya.',
@@ -76,7 +76,7 @@ export const OWASP_FALLBACK_DICTIONARY = {
     ai_fix_prompt: null,
   },
 
-  // === OWASP A03: Injection ===
+  // === OWASP A05:2025 — Injection (sebelumnya A03:2021) ===
   'OWASP_A03_XSS_REFLECTED_DOM:PERINGATAN': {
     plain_explanation:
       'Input pengguna dipantulkan langsung menjadi elemen HTML aktif di halaman tanpa penyaringan (escaping). Penyerang dapat menyisipkan skrip berbahaya untuk mencuri sesi atau membajak tampilan pengguna lain.',
@@ -108,7 +108,7 @@ export const OWASP_FALLBACK_DICTIONARY = {
     ai_fix_prompt: null,
   },
 
-  // === OWASP A05: Security Misconfiguration ===
+  // === OWASP A02:2025 — Security Misconfiguration (sebelumnya A05:2021) ===
   'OWASP_A05_SECURITY_HEADERS:PERINGATAN': {
     plain_explanation:
       'Satu atau beberapa HTTP Security Header penting (seperti Content-Security-Policy, X-Frame-Options, X-Content-Type-Options, atau Referrer-Policy) belum dipasang, sehingga aplikasi lebih rentan terhadap clickjacking dan penyisipan skrip.',
@@ -148,7 +148,7 @@ export const OWASP_FALLBACK_DICTIONARY = {
       'Tambahkan global error-handling middleware dan validasi input di backend agar kesalahan tidak menyebabkan server crash dan respons error ke klien tidak pernah menampilkan stack trace atau path file internal.',
   },
 
-  // === OWASP A07: Identification and Authentication Failures ===
+  // === OWASP A07:2025 — Authentication Failures ===
   'OWASP_A07_COOKIE_FLAGS:PERINGATAN': {
     plain_explanation:
       'Cookie sesi login tidak mengaktifkan atribut HttpOnly atau SameSite. Tanpa HttpOnly, cookie dapat dicuri lewat JavaScript jika terjadi XSS; tanpa SameSite, sesi lebih rentan terhadap serangan CSRF.',
@@ -296,7 +296,7 @@ export function getFallbackRemediation(ruleCode, statusBadge) {
     plain_explanation:
       'Ditemukan potensi kelemahan keamanan runtime pada target aplikasi lokal yang perlu ditinjau sebelum deployment.',
     recommendation:
-      'Tinjau bukti teknis (URL, header, atau selector elemen) dan terapkan kontrol keamanan sesuai standar OWASP Top 10.',
-    ai_fix_prompt: `Perbaiki temuan keamanan dengan kode rule ${ruleCode} sesuai praktik terbaik OWASP Top 10 berdasarkan bukti teknis pada laporan VibeSec.`,
+      'Tinjau bukti teknis (URL, header, atau selector elemen) dan terapkan kontrol keamanan sesuai standar OWASP Top 10:2025.',
+    ai_fix_prompt: `Perbaiki temuan keamanan dengan kode rule ${ruleCode} sesuai praktik terbaik OWASP Top 10:2025 berdasarkan bukti teknis pada laporan VibeSec.`,
   };
 }

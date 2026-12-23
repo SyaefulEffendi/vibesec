@@ -20,7 +20,8 @@ import { ScoreGauge } from '../components/ui/ScoreGauge';
 import { StatusBadge } from '../components/ui/StatusBadge';
 import { apiClient } from '../services/apiClient';
 
-const OWASP_CODES = ['A01', 'A02', 'A03', 'A05', 'A07'];
+const CORE_OWASP_CODES = ['A01', 'A02', 'A04', 'A05', 'A07'];
+const ALL_OWASP_2025_ORDER = ['A01', 'A02', 'A03', 'A04', 'A05', 'A06', 'A07', 'A08', 'A09', 'A10'];
 const SEVERITY_ORDER = { CRITICAL: 0, HIGH: 1, MEDIUM: 2, LOW: 3, NONE: 4 };
 const STATUS_ORDER = { PERINGATAN: 0, INFO: 1, LULUS: 2 };
 const SEVERITY_PENALTY = { CRITICAL: 25, HIGH: 15, MEDIUM: 7, LOW: 0, NONE: 0 };
@@ -137,6 +138,18 @@ export default function ScanReportPage() {
   }, [id]);
 
   const findings = useMemo(() => data?.findings || [], [data]);
+  const visibleOwaspCodes = useMemo(() => {
+    const present = new Set(CORE_OWASP_CODES);
+    for (const f of findings) {
+      const code = owaspShort(f.owasp_category);
+      if (code) present.add(code);
+    }
+    return ALL_OWASP_2025_ORDER.filter((c) => present.has(c));
+  }, [findings]);
+  const coveredCategoryCount = useMemo(() => {
+    const present = new Set(findings.map((f) => owaspShort(f.owasp_category)).filter(Boolean));
+    return present.size || CORE_OWASP_CODES.length;
+  }, [findings]);
   const sastFindingsCount = useMemo(
     () => findings.filter((f) => f.detection_source === 'SAST').length,
     [findings]
@@ -291,7 +304,7 @@ export default function ScanReportPage() {
             </div>
             <p className="font-mono text-[12px] text-[#5C5E6B]">
               {formatWibDateTime(session.completedAt || session.startedAt)}, session{' '}
-              {session.sessionToken}, OWASP Top 10 (2021)
+              {session.sessionToken}, OWASP Top 10:2025
               {isHybridReport && session.sastFilesScanned
                 ? ` · ${session.sastFilesScanned} file SAST dipindai lokal`
                 : ' runtime'}
@@ -389,7 +402,7 @@ export default function ScanReportPage() {
           {/* Card 2: Breakdown Status & Ratio Bar */}
           <Card className="flex flex-col justify-between gap-4 p-6 xl:col-span-4">
             <p className="text-[12.5px] font-medium text-[#5C5E6B]">
-              {totalChecks} pemeriksaan dari 5 kategori OWASP
+              {totalChecks} pemeriksaan dari {coveredCategoryCount} kategori OWASP 2025
             </p>
 
             <div className="grid grid-cols-3 gap-3">
@@ -571,7 +584,7 @@ export default function ScanReportPage() {
             >
               Semua
             </button>
-            {OWASP_CODES.map((code) => (
+            {visibleOwaspCodes.map((code) => (
               <button
                 key={code}
                 type="button"

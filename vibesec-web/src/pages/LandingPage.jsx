@@ -22,7 +22,7 @@ const NAV_LINKS = [
 ];
 
 const TRUST_ITEMS = [
-  'OWASP Top 10',
+  'OWASP Top 10:2025',
   'Playwright Chromium Engine',
   'VibeSec Agent AI',
   '100% Localhost Ethical',
@@ -153,7 +153,7 @@ export default function LandingPage() {
             <div className="inline-flex items-center gap-2 rounded-full border-[1.5px] border-[#191A23] bg-[#F6F6F8] px-3 py-1.5">
               <span className="h-2 w-2 rounded-full bg-[#B9FF66] ring-1 ring-[#191A23]" aria-hidden="true" />
               <span className="text-[12px] font-medium text-[#191A23]">
-                Khusus localhost, black-box DAST berbasis OWASP Top 10
+                Khusus localhost · Hybrid DAST &amp; Local SAST berbasis OWASP Top 10:2025
               </span>
             </div>
 
@@ -167,10 +167,10 @@ export default function LandingPage() {
 
             <p className="max-w-[510px] text-[16px] leading-[1.55] text-[#5C5E6B] sm:text-[17px]">
               Cursor, Copilot, dan Antigravity menulis kode yang &ldquo;penting jalan&rdquo;.
-              VibeSec menguji aplikasimu dari luar, langsung di{' '}
-              <code className="font-mono text-[15px] text-[#191A23]">http://localhost</code>,
-              lewat 5 kategori runtime OWASP Top 10, lalu menyusun prompt perbaikan yang tinggal
-              ditempel balik ke AI agent.
+              VibeSec menguji aplikasimu langsung di{' '}
+              <code className="font-mono text-[15px] text-[#191A23]">http://localhost</code>{' '}
+              berbasis standar <strong>OWASP Top 10:2025</strong> (Hybrid DAST + Local SAST), lalu
+              menyusun prompt perbaikan siap tempel untuk AI editor.
             </p>
 
             <div className="flex flex-wrap items-center gap-5">
@@ -553,7 +553,7 @@ export default function LandingPage() {
                   <span className="rounded-[4px] bg-[#6C5CE7] px-1.5 py-0.5 font-mono text-[9px] font-bold text-white">
                     VIBESEC AGENT
                   </span>
-                  <span className="font-mono text-[10px] text-[#5C5E6B]">A03, XSS</span>
+                  <span className="font-mono text-[10px] text-[#5C5E6B]">A05, XSS</span>
                 </div>
                 <p className="font-mono text-[10px] leading-[1.5] text-[#191A23]">
                   &ldquo;Escape output di komponen RegisterForm.jsx: render username via
@@ -610,7 +610,7 @@ export default function LandingPage() {
                 auto-hover menu profil.
               </p>
               <p className="mt-1 font-mono text-[12px] text-[#B9FF66]">
-                A01, A02, A03, A05, A07 ↗
+                A01, A02, A04, A05, A07 · OWASP 2025 ↗
               </p>
             </div>
 
