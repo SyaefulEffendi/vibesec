@@ -12,6 +12,7 @@ import { apiClient } from '../services/apiClient';
 const OWASP_PREVIEW = [
   { code: 'A01', label: 'Broken Access', desc: 'Halaman privat yang bisa dibuka tanpa login, CORS terbuka' },
   { code: 'A02', label: 'Misconfiguration', desc: 'Header keamanan, file .env dan .git yang terbuka, mode debug' },
+  { code: 'A03', label: 'Supply Chain', desc: 'Dependensi rentan CVE, versi */latest, skrip instalasi, & lockfile' },
   { code: 'A04', label: 'Crypto & Secrets', desc: 'API key / secret tertanam di kode, JS browser, atau query URL' },
   { code: 'A05', label: 'Injection', desc: 'Form atau kode yang rentan XSS, SQL injection, atau eval()' },
   { code: 'A07', label: 'Authentication', desc: 'Cookie sesi tanpa HttpOnly/SameSite, login tanpa rate limit' },

@@ -7,6 +7,7 @@ import { OwaspTag } from '../components/ui/OwaspTag';
 const OWASP_RULES = [
   { code: 'A01', desc: 'Bypass halaman/API privat (Incognito) & audit konfigurasi CORS' },
   { code: 'A02', desc: 'HTTP Security Headers, probing /.env & /.git/config, serta mode debug' },
+  { code: 'A03', desc: 'Audit Supply Chain package.json/composer.json (CVE, */latest, lockfile)' },
   { code: 'A04', desc: 'API Key bocor di kode/bundel JS/storage (Entropy), HSTS, & secret URL' },
   { code: 'A05', desc: 'Safe probing Reflected/DOM XSS, SQL/NoSQL Injection, & sink kode' },
   { code: 'A07', desc: 'Cookie HttpOnly/SameSite/Secure, form auth, & rate limit login' },

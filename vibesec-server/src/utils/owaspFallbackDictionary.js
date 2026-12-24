@@ -274,6 +274,47 @@ export const OWASP_FALLBACK_DICTIONARY = {
     ai_fix_prompt:
       'Perbaiki konfigurasi cookie sesi pada file dan baris yang terdeteksi SAST: aktifkan HttpOnly dan SameSite=Lax (serta Secure saat NODE_ENV=production) agar cookie sesi terlindungi dari XSS dan CSRF. Tunjukkan diff-nya.',
   },
+
+  // === OWASP A03:2025 — Software Supply Chain Failures (Local SAST) ===
+  'SAST_A03_SUSPICIOUS_LIFECYCLE_SCRIPT:PERINGATAN': {
+    plain_explanation:
+      'Manifest proyek (package.json/composer.json) berisi skrip instalasi (preinstall/postinstall) yang mengunduh dan mengeksekusi perintah jarak jauh (curl/wget/PowerShell). Pola ini sering digunakan pada serangan supply chain untuk menanam malware saat npm install.',
+    recommendation:
+      '1. Hapus segera perintah unduh-dan-eksekusi dari lifecycle script. 2. Audit seluruh commit dan dependensi terbaru proyek. 3. Jalankan npm ci --ignore-scripts bila ragu dengan paket pihak ketiga.',
+    ai_fix_prompt:
+      'Hapus perintah berbahaya pada lifecycle script di manifest (package.json/composer.json) pada file dan baris yang terdeteksi SAST. Ganti dengan skrip build lokal yang aman tanpa mengunduh payload remote, lalu tunjukkan diff-nya.',
+  },
+  'SAST_A03_VULNERABLE_DEPENDENCY:PERINGATAN': {
+    plain_explanation:
+      'Proyek menggunakan versi library pihak ketiga yang diketahui memiliki celah keamanan kritis (CVE publik). Penyerang dapat mengeksploitasi celah pada library tersebut tanpa harus menembus kode buatanmu sendiri.',
+    recommendation:
+      '1. Naikkan versi paket yang terdampak ke versi aman terbaru yang disarankan pada bukti teknis. 2. Jalankan npm install / composer update untuk memperbarui lockfile. 3. Jalankan npm audit untuk memastikan tidak ada celah transitif tersisa.',
+    ai_fix_prompt:
+      'Perbarui versi dependensi rentan CVE pada file manifest dan baris yang terdeteksi SAST ke versi aman yang direkomendasikan tanpa memecah kompatibilitas fitur proyek. Sertakan perintah pembaruan lockfile dan tunjukkan diff-nya.',
+  },
+  'SAST_A03_UNPINNED_DEPENDENCY:PERINGATAN': {
+    plain_explanation:
+      'Dependensi pada file manifest menggunakan versi mengambang (*, latest, dev-master, rentang tanpa batas atas) atau mengambil paket lewat protokol HTTP tidak terenkripsi. Jika suatu saat paket di-update dengan kode berbahaya atau breaking change, proyek langsung terdampak otomatis.',
+    recommendation:
+      '1. Ganti wildcard (* / latest / >=) dengan rentang semver terkunci (misalnya ^1.2.3 atau versi eksak ==1.2.3 di Python). 2. Gunakan hanya registry HTTPS resmi. 3. Pastikan lockfile ikut disimpan di repositori.',
+    ai_fix_prompt:
+      'Kunci versi dependensi yang masih mengambang (* / latest / unpinned / HTTP) pada file manifest dan baris yang terdeteksi SAST menjadi versi semver stabil terbaru yang terkunci aman. Tunjukkan diff-nya.',
+  },
+  'SAST_A03_MISSING_LOCKFILE:PERINGATAN': {
+    plain_explanation:
+      'Proyek mendeklarasikan daftar library di package.json atau composer.json tanpa menyertakan file lock (package-lock.json, yarn.lock, pnpm-lock.yaml, atau composer.lock). Tanpa lockfile, setiap instalasi bisa menarik sub-dependensi berbeda dan rentan serangan rantai pasok.',
+    recommendation:
+      '1. Jalankan npm install (atau yarn/pnpm install / composer update) untuk membuat lockfile resmi. 2. Pastikan lockfile tidak dimasukkan ke .gitignore dan ikut di-commit ke Git. 3. Gunakan npm ci pada server produksi/Docker.',
+    ai_fix_prompt:
+      'Periksa konfigurasi .gitignore dan pastikan lockfile dependensi (package-lock.json / composer.lock) tidak diabaikan, lalu berikan langkah membuat lockfile deterministik dan memperbarui Dockerfile agar memakai npm ci bila sesuai.',
+  },
+  'SAST_A03_SUPPLY_CHAIN_MANIFEST:LULUS': {
+    plain_explanation:
+      'Manifest dependensi proyek (package.json / composer.json / requirements.txt) telah terkunci dengan baik, memiliki lockfile, bebas dari paket CVE kritis yang terdeteksi, serta tidak mengandung skrip instalasi berbahaya.',
+    recommendation:
+      'Pertahankan penggunaan lockfile dan jalankan audit dependensi (npm audit / composer audit) secara berkala sebelum rilis.',
+    ai_fix_prompt: null,
+  },
 };
 
 export function getFallbackRemediation(ruleCode, statusBadge) {

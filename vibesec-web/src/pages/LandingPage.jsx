@@ -610,7 +610,7 @@ export default function LandingPage() {
                 auto-hover menu profil.
               </p>
               <p className="mt-1 font-mono text-[12px] text-[#B9FF66]">
-                A01, A02, A04, A05, A07 · OWASP 2025 ↗
+                A01, A02, A03, A04, A05, A07 · OWASP 2025 ↗
               </p>
             </div>
 

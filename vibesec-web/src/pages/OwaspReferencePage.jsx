@@ -52,19 +52,24 @@ const OWASP_2025_GUIDE_ITEMS = [
   {
     category: 'A03_SOFTWARE_SUPPLY_CHAIN_FAILURES',
     name: 'Software Supply Chain Failures',
-    status: 'TAHAP_INTEGRASI',
-    mode: 'Local SAST (Segera Aktif)',
+    status: 'AKTIF',
+    mode: 'Local SAST · Zero-Upload',
     summary:
-      'Risiko keamanan pada rantai pasok dependensi proyek seperti penggunaan versi wildcard (* / latest), dependensi bermasalah, atau absennya file lock (package-lock.json / composer.lock).',
+      'Risiko keamanan pada rantai pasok dependensi proyek seperti versi mengambang (* / latest), dependensi dengan CVE kritis, skrip lifecycle instalasi berbahaya, atau absennya file lock (package-lock.json / composer.lock).',
     checks: [
       {
-        rule: 'SAST_A03_SUPPLY_CHAIN_MANIFEST',
-        severity: 'HIGH (−15) / MEDIUM (−7)',
-        how: 'Akan memindai package.json, composer.json, dan keberadaan lockfile secara lokal tanpa mengunggah kode proyek ke server.',
+        rule: 'SAST_A03_VULNERABLE_DEPENDENCY · SAST_A03_SUSPICIOUS_LIFECYCLE_SCRIPT',
+        severity: 'HIGH (−15) / CRITICAL (−25)',
+        how: 'Memindai package.json, composer.json, dan requirements.txt terhadap daftar CVE kritis (seperti Next.js CVE-2025-29927, lodash, axios, jsonwebtoken, express) serta skrip preinstall/postinstall berbahaya.',
+      },
+      {
+        rule: 'SAST_A03_UNPINNED_DEPENDENCY · SAST_A03_MISSING_LOCKFILE',
+        severity: 'MEDIUM (−7)',
+        how: 'Mendeteksi deklarasi versi wildcard (*, latest, >=, dev-master, HTTP) dan memverifikasi keberadaan package-lock.json / yarn.lock / pnpm-lock.yaml / composer.lock secara lokal.',
       },
     ],
     fixTip:
-      'Kunci versi dependensi menggunakan lockfile (package-lock.json / composer.lock), hindari versi "*" atau "latest", dan jalankan npm audit secara berkala.',
+      'Kunci versi dependensi dengan semver stabil + lockfile resmi (package-lock.json / composer.lock), upgrade library yang terdampak CVE, dan hindari skrip instalasi yang mengunduh payload jarak jauh.',
   },
   {
     category: 'A04_CRYPTOGRAPHIC_FAILURES',
@@ -206,8 +211,8 @@ export default function OwaspReferencePage() {
             <p className="max-w-3xl text-[13.5px] leading-relaxed text-[#5C5E6B]">
               VibeSec menggabungkan <strong>DAST (Black-Box Runtime)</strong> dan{' '}
               <strong>Local SAST (White-Box Zero-Upload)</strong> yang mengacu pada taksonomi resmi{' '}
-              <strong>OWASP Top 10:2025</strong>. Saat ini <strong>{activeCount} kategori inti</strong>{' '}
-              sudah aktif penuh, 4 kategori otomatis tambahan (A03, A08, A09, A10) masuk tahap integrasi
+              <strong>OWASP Top 10:2025</strong>. Saat ini <strong>{activeCount} kategori</strong>{' '}
+              sudah aktif penuh, 3 kategori otomatis tambahan (A08, A09, A10) masuk tahap integrasi
               bertahap, dan A06 didokumentasikan sebagai panduan tinjauan desain manual.
             </p>
           </div>

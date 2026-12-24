@@ -7,6 +7,8 @@
  * fingerprint non-rahasia untuk verifikasi kecocokan proyek di vibesec-agent.
  */
 
+import { analyzeSupplyChainManifests, LOCKFILE_NAMES } from './supplyChainSast.js';
+
 const IGNORED_DIRS = new Set([
   'node_modules',
   'vendor',
@@ -178,6 +180,7 @@ function isScannableFile(relPath) {
  */
 export async function collectFilesFromDirectoryHandle(dirHandle) {
   const files = [];
+  const lockfiles = [];
   const rootEntries = new Set();
   const subEntries = new Set();
 
@@ -196,6 +199,10 @@ export async function collectFilesFromDirectoryHandle(dirHandle) {
         if (prefix === 'public' && name === 'build') continue;
         await walk(entry, relPath, depth + 1);
       } else if (entry.kind === 'file') {
+        if (LOCKFILE_NAMES.has(name.toLowerCase())) {
+          lockfiles.push(relPath);
+          continue;
+        }
         if (shouldSkipRelPath(relPath) || !isScannableFile(relPath)) continue;
         try {
           const fileObj = await entry.getFile();
@@ -219,6 +226,7 @@ export async function collectFilesFromDirectoryHandle(dirHandle) {
   return {
     folderName: dirHandle.name || 'project',
     files,
+    lockfiles,
     markerFound:
       Array.from(rootEntries).some((n) => PROJECT_MARKERS.has(n)) ||
       Array.from(subEntries).some((n) => PROJECT_MARKERS.has(n)),
@@ -231,22 +239,31 @@ export async function collectFilesFromDirectoryHandle(dirHandle) {
 export async function collectFilesFromFileList(fileList) {
   const arr = Array.from(fileList || []);
   if (arr.length === 0) {
-    return { folderName: '', files: [], markerFound: false };
+    return { folderName: '', files: [], lockfiles: [], markerFound: false };
   }
 
   const firstParts = String(arr[0].webkitRelativePath || arr[0].name).split('/');
   const folderName = firstParts.length > 1 ? firstParts[0] : 'project';
 
   const files = [];
+  const lockfiles = [];
   let markerFound = false;
 
   for (const fileObj of arr) {
     const rawRel = String(fileObj.webkitRelativePath || fileObj.name).replace(/\\/g, '/');
     const relPath = rawRel.startsWith(`${folderName}/`) ? rawRel.slice(folderName.length + 1) : rawRel;
-    if (!relPath || shouldSkipRelPath(relPath)) continue;
+    if (!relPath) continue;
 
     const parts = relPath.split('/');
     const base = parts[parts.length - 1];
+    const inIgnoredDir = parts.slice(0, -1).some((seg) => IGNORED_DIRS.has(seg));
+    if (!inIgnoredDir && LOCKFILE_NAMES.has(base.toLowerCase())) {
+      lockfiles.push(relPath);
+      continue;
+    }
+
+    if (shouldSkipRelPath(relPath)) continue;
+
     if (parts.length <= 2 && PROJECT_MARKERS.has(base)) {
       markerFound = true;
     }
@@ -269,7 +286,7 @@ export async function collectFilesFromFileList(fileList) {
     }
   }
 
-  return { folderName, files, markerFound };
+  return { folderName, files, lockfiles, markerFound };
 }
 
 function detectStackAndFingerprint(folderName, files) {
@@ -478,7 +495,7 @@ function stripStringsAndRegex(line = '') {
  * Menjalankan analisis Local SAST 100% di memori browser (Zero-Upload Privacy).
  * Hanya membaca kode di browser, menghasilkan temuan tersensor + fingerprint non-rahasia.
  */
-export function analyzeCollectedProjectFiles({ folderName, files, markerFound }) {
+export function analyzeCollectedProjectFiles({ folderName, files, lockfiles = null, markerFound }) {
   const startedAt = performance.now();
 
   if (!markerFound) {
@@ -887,6 +904,15 @@ export function analyzeCollectedProjectFiles({ folderName, files, markerFound })
       })
     );
   }
+
+  // Audit OWASP A03:2025 — Software Supply Chain Failures (package.json / composer.json / requirements.txt / lockfile)
+  const supplyChainFindings = analyzeSupplyChainManifests({
+    files,
+    lockfiles,
+    makeFinding,
+    sliceSafeCodeSnippet,
+  });
+  findings.push(...supplyChainFindings);
 
   return {
     ok: true,

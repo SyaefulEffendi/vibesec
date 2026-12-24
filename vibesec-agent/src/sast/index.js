@@ -4,6 +4,7 @@ import { collectProjectSourceFiles, validateProjectFolder } from './folderValida
 import { verifyProjectMatchesTarget } from './projectMatcher.js';
 import { extractProjectRoutes } from './routeExtractor.js';
 import { runSastSecretScanner } from './secretScanner.js';
+import { runSastSupplyChainScanner } from './supplyChainScanner.js';
 
 /**
  * Pra-validasi cepat folder Local SAST sebelum Playwright dimulai:
@@ -101,6 +102,7 @@ export async function runLocalSastScan({
 
   runSastSecretScanner(files, { onFinding: handleFinding });
   runSastAstScanner(files, { onFinding: handleFinding });
+  await runSastSupplyChainScanner(validation.resolvedDir, { onFinding: handleFinding });
 
   const durationMs = Date.now() - startedAt;
   onLog?.({
