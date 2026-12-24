@@ -140,19 +140,24 @@ const OWASP_2025_GUIDE_ITEMS = [
   {
     category: 'A08_DATA_INTEGRITY_FAILURES',
     name: 'Software or Data Integrity Failures',
-    status: 'TAHAP_INTEGRASI',
-    mode: 'Hybrid · DAST + SAST (Segera Aktif)',
+    status: 'AKTIF',
+    mode: 'Hybrid · DAST + SAST',
     summary:
-      'Memuat skrip/stylesheet dari CDN eksternal tanpa Subresource Integrity (SRI integrity=...) atau melakukan deserialisasi data tidak terpercaya.',
+      'Memuat skrip/stylesheet dari CDN eksternal tanpa Subresource Integrity (SRI integrity=...), memakai skrip eksternal HTTP biasa, deserialisasi objek tidak aman, atau mengizinkan JWT algorithm "none".',
     checks: [
       {
-        rule: 'OWASP_A08_MISSING_SRI · SAST_A08_UNSAFE_DESERIALIZE',
+        rule: 'OWASP_A08_MISSING_SRI · OWASP_A08_INSECURE_REMOTE_SCRIPT · SAST_A08_MISSING_SRI',
         severity: 'MEDIUM (−7) / HIGH (−15)',
-        how: 'Akan mendeteksi tag <script>/<link> CDN eksternal tanpa atribut integrity serta pola deserialisasi tidak aman (unserialize / yaml.load / pickle) di kode lokal.',
+        how: 'Memeriksa seluruh tag <script> & <link rel="stylesheet"> eksternal di DOM runtime dan file HTML/template terhadap atribut integrity="sha256/384/512-..." (mengecualikan Google Fonts dinamis agar bebas false positive).',
+      },
+      {
+        rule: 'SAST_A08_UNSAFE_DESERIALIZATION · SAST_A08_JWT_NONE_ALG · OWASP_A08_UNTRUSTED_SERIALIZED_DATA',
+        severity: 'HIGH (−15) / CRITICAL (−25)',
+        how: 'Mendeteksi PHP unserialize(), Python pickle.loads()/yaml.load(), Node node-serialize/vm.runInNewContext(), payload serialisasi mentah di cookie/storage, serta JWT algorithm "none".',
       },
     ],
     fixTip:
-      'Tambahkan atribut integrity="sha384-..." dan crossorigin="anonymous" untuk aset CDN eksternal, atau bundel dependensi secara lokal menggunakan Vite/Webpack.',
+      'Tambahkan atribut integrity="sha384-..." & crossorigin="anonymous" pada aset CDN (atau bundel lokal), ganti fungsi deserialisasi objek dengan JSON/yaml.safe_load, dan larang JWT algorithm "none".',
   },
   {
     category: 'A09_LOGGING_ALERTING_FAILURES',
@@ -212,7 +217,7 @@ export default function OwaspReferencePage() {
               VibeSec menggabungkan <strong>DAST (Black-Box Runtime)</strong> dan{' '}
               <strong>Local SAST (White-Box Zero-Upload)</strong> yang mengacu pada taksonomi resmi{' '}
               <strong>OWASP Top 10:2025</strong>. Saat ini <strong>{activeCount} kategori</strong>{' '}
-              sudah aktif penuh, 3 kategori otomatis tambahan (A08, A09, A10) masuk tahap integrasi
+              sudah aktif penuh, 2 kategori otomatis tambahan (A09, A10) masuk tahap integrasi
               bertahap, dan A06 didokumentasikan sebagai panduan tinjauan desain manual.
             </p>
           </div>

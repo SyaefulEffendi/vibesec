@@ -38,6 +38,7 @@ const SOURCE_FILE_GLOBS = [
   '**/*.vue',
   '**/*.php',
   '**/*.blade.php',
+  '**/*.py',
   '**/*.html',
   '**/.env',
 ];

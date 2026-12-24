@@ -20,7 +20,7 @@ import { ScoreGauge } from '../components/ui/ScoreGauge';
 import { StatusBadge } from '../components/ui/StatusBadge';
 import { apiClient } from '../services/apiClient';
 
-const CORE_OWASP_CODES = ['A01', 'A02', 'A03', 'A04', 'A05', 'A07'];
+const CORE_OWASP_CODES = ['A01', 'A02', 'A03', 'A04', 'A05', 'A07', 'A08'];
 const ALL_OWASP_2025_ORDER = ['A01', 'A02', 'A03', 'A04', 'A05', 'A06', 'A07', 'A08', 'A09', 'A10'];
 const SEVERITY_ORDER = { CRITICAL: 0, HIGH: 1, MEDIUM: 2, LOW: 3, NONE: 4 };
 const STATUS_ORDER = { PERINGATAN: 0, INFO: 1, LULUS: 2 };

@@ -1,5 +1,6 @@
 import { extractOwaspShortCode } from '../owaspRules/findingFactory.js';
 import { runSastAstScanner } from './astScanner.js';
+import { runSastDataIntegrityScanner } from './dataIntegrityScanner.js';
 import { collectProjectSourceFiles, validateProjectFolder } from './folderValidator.js';
 import { verifyProjectMatchesTarget } from './projectMatcher.js';
 import { extractProjectRoutes } from './routeExtractor.js';
@@ -102,6 +103,7 @@ export async function runLocalSastScan({
 
   runSastSecretScanner(files, { onFinding: handleFinding });
   runSastAstScanner(files, { onFinding: handleFinding });
+  runSastDataIntegrityScanner(files, { onFinding: handleFinding });
   await runSastSupplyChainScanner(validation.resolvedDir, { onFinding: handleFinding });
 
   const durationMs = Date.now() - startedAt;

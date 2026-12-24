@@ -315,6 +315,70 @@ export const OWASP_FALLBACK_DICTIONARY = {
       'Pertahankan penggunaan lockfile dan jalankan audit dependensi (npm audit / composer audit) secara berkala sebelum rilis.',
     ai_fix_prompt: null,
   },
+
+  // === OWASP A08:2025 — Software or Data Integrity Failures (Hybrid DAST + Local SAST) ===
+  'OWASP_A08_INSECURE_REMOTE_SCRIPT:PERINGATAN': {
+    plain_explanation:
+      'Halaman aplikasi memuat file JavaScript dari server eksternal menggunakan HTTP biasa tanpa enkripsi HTTPS. Pihak di jaringan yang sama dapat menyisipkan skrip berbahaya saat file sedang diunduh (Man-in-the-Middle).',
+    recommendation:
+      '1. Ubah seluruh URL skrip eksternal ke HTTPS. 2. Tambahkan atribut Subresource Integrity (integrity="sha384-..." dan crossorigin="anonymous"). 3. Lebih aman lagi bila library diinstal lewat npm/bundel lokal.',
+    ai_fix_prompt:
+      'Ubah tag <script> eksternal HTTP yang terdeteksi menjadi HTTPS lengkap dengan atribut integrity="sha384-..." dan crossorigin="anonymous", atau pasang library secara lokal via npm agar dibundel tanpa CDN tidak terenkripsi. Tunjukkan diff-nya.',
+  },
+  'OWASP_A08_MISSING_SRI:PERINGATAN': {
+    plain_explanation:
+      'Aplikasi memuat skrip atau stylesheet statis dari CDN eksternal tanpa atribut Subresource Integrity (integrity="sha384-..."). Jika CDN pihak ketiga diretas, kode berbahaya akan ikut dijalankan di browser pengguna tanpa peringatan.',
+    recommendation:
+      '1. Tambahkan atribut integrity="sha384-..." dan crossorigin="anonymous" sesuai hash resmi CDN. 2. Atau instal paket melalui npm/Vite agar seluruh aset dibundel lokal dari server sendiri.',
+    ai_fix_prompt:
+      'Tambahkan atribut Subresource Integrity (integrity="sha384-..." dan crossorigin="anonymous") pada tag <script>/<link> CDN eksternal yang terdeteksi, atau pindahkan library tersebut ke dependensi lokal (npm) agar tidak bergantung pada CDN tanpa verifikasi hash. Tunjukkan diff-nya.',
+  },
+  'OWASP_A08_UNTRUSTED_SERIALIZED_DATA:PERINGATAN': {
+    plain_explanation:
+      'Ditemukan objek serialisasi mentah (seperti PHP Serialized Object, Java stream, atau Python Pickle) di cookie atau penyimpanan browser klien. Jika pengguna memodifikasi string tersebut dan server men-deserialisasinya, penyerang dapat memicu Remote Code Execution.',
+    recommendation:
+      '1. Ganti format serialisasi objek mentah dengan JSON biasa (JSON.parse/json_decode). 2. Simpan state sensitif di server dan kirimkan hanya session ID acak dalam cookie HttpOnly.',
+    ai_fix_prompt:
+      'Hapus penggunaan serialisasi objek mentah (PHP serialize / Java / Pickle) pada cookie atau Web Storage yang terdeteksi. Ganti dengan format JSON aman yang divalidasi skemanya atau simpan sesi di server dengan ID acak bertanda tangan. Tunjukkan diff-nya.',
+  },
+  'OWASP_A08_SUBRESOURCE_INTEGRITY:LULUS': {
+    plain_explanation:
+      'Pemeriksaan runtime tidak menemukan skrip/stylesheet CDN eksternal tanpa Subresource Integrity (SRI), skrip eksternal HTTP biasa, maupun objek serialisasi mentah pada sisi browser.',
+    recommendation:
+      'Pertahankan pembundelan aset secara lokal atau selalu sertakan atribut integrity & crossorigin setiap kali memakai CDN eksternal.',
+    ai_fix_prompt: null,
+  },
+  'SAST_A08_MISSING_SRI:PERINGATAN': {
+    plain_explanation:
+      'File HTML/template proyek memuat skrip atau stylesheet statis dari CDN eksternal tanpa atribut Subresource Integrity (integrity="sha384-...") atau lewat HTTP biasa, sehingga rentan jika CDN disusupi.',
+    recommendation:
+      '1. Tambahkan atribut integrity="sha384-..." dan crossorigin="anonymous" pada tag CDN tersebut. 2. Pastikan protokolnya HTTPS atau bundel asetnya secara lokal via Vite/npm.',
+    ai_fix_prompt:
+      'Perbaiki tag <script>/<link> eksternal pada file dan baris yang terdeteksi SAST: pastikan memakai HTTPS dan tambahkan atribut integrity="sha384-..." serta crossorigin="anonymous" (atau pindahkan ke dependensi lokal). Tunjukkan diff-nya.',
+  },
+  'SAST_A08_UNSAFE_DESERIALIZATION:PERINGATAN': {
+    plain_explanation:
+      'Kode sumber memanggil fungsi deserialisasi atau evaluasi objek tidak aman (seperti PHP unserialize(), Python pickle.loads()/yaml.load(), atau Node node-serialize/vm.runInNewContext). Jika input berasal dari pengguna, celah ini dapat dimanfaatkan untuk menjalankan kode berbahaya (RCE).',
+    recommendation:
+      '1. Ganti dengan format pertukaran data aman seperti JSON (json_decode / JSON.parse / yaml.safe_load). 2. Pada PHP, bila terpaksa memakai unserialize(), wajib sertakan ["allowed_classes" => false].',
+    ai_fix_prompt:
+      'Ganti pemanggilan fungsi deserialisasi tidak aman pada file dan baris yang terdeteksi SAST dengan parser data aman (JSON.parse / json_decode / yaml.safe_load atau ["allowed_classes" => false] pada PHP) beserta validasi skema input. Tunjukkan diff-nya.',
+  },
+  'SAST_A08_JWT_NONE_ALG:PERINGATAN': {
+    plain_explanation:
+      'Kode autentikasi JWT mengizinkan algoritma "none" tanpa tanda tangan kriptografi. Penyerang dapat membuat token palsu dengan hak akses Admin tanpa mengetahui kunci rahasia server.',
+    recommendation:
+      '1. Hapus "none" dari daftar algoritma JWT yang diizinkan. 2. Tetapkan algoritma kriptografi eksplisit yang kuat seperti HS256 atau RS256 saat memanggil jwt.verify().',
+    ai_fix_prompt:
+      'Perbaiki konfigurasi verifikasi/penandatanganan JWT pada file dan baris yang terdeteksi SAST: hapus algoritma "none" dan tetapkan secara eksplisit algorithms: ["HS256"] (atau RS256) dengan kunci rahasia kuat dari process.env.JWT_SECRET. Tunjukkan diff-nya.',
+  },
+  'SAST_A08_INTEGRITY_CHECK:LULUS': {
+    plain_explanation:
+      'Analisis kode lokal (Local SAST) tidak menemukan aset CDN eksternal tanpa SRI, fungsi deserialisasi tidak aman, maupun konfigurasi JWT algoritma "none".',
+    recommendation:
+      'Pertahankan penggunaan JSON tervalidasi, SRI untuk aset eksternal, serta algoritma tanda tangan JWT yang eksplisit.',
+    ai_fix_prompt: null,
+  },
 };
 
 export function getFallbackRemediation(ruleCode, statusBadge) {

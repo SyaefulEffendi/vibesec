@@ -11,6 +11,7 @@ const OWASP_RULES = [
   { code: 'A04', desc: 'API Key bocor di kode/bundel JS/storage (Entropy), HSTS, & secret URL' },
   { code: 'A05', desc: 'Safe probing Reflected/DOM XSS, SQL/NoSQL Injection, & sink kode' },
   { code: 'A07', desc: 'Cookie HttpOnly/SameSite/Secure, form auth, & rate limit login' },
+  { code: 'A08', desc: 'Audit SRI integrity= pada aset CDN, unsafe deserialization, & JWT none' },
 ];
 
 export default function NewScanPage() {

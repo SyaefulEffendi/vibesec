@@ -7,6 +7,7 @@
  * fingerprint non-rahasia untuk verifikasi kecocokan proyek di vibesec-agent.
  */
 
+import { analyzeDataIntegrityFiles } from './dataIntegritySast.js';
 import { analyzeSupplyChainManifests, LOCKFILE_NAMES } from './supplyChainSast.js';
 
 const IGNORED_DIRS = new Set([
@@ -36,6 +37,7 @@ const ALLOWED_EXTS = new Set([
   '.tsx',
   '.vue',
   '.php',
+  '.py',
   '.html',
   '.json',
 ]);
@@ -913,6 +915,15 @@ export function analyzeCollectedProjectFiles({ folderName, files, lockfiles = nu
     sliceSafeCodeSnippet,
   });
   findings.push(...supplyChainFindings);
+
+  // Audit OWASP A08:2025 — Software or Data Integrity Failures (SRI CDN, unsafe deserialization, JWT alg none)
+  const integrityFindings = analyzeDataIntegrityFiles({
+    codeFiles,
+    makeFinding,
+    sliceSafeCodeSnippet,
+    stripStringsAndRegex,
+  });
+  findings.push(...integrityFindings);
 
   return {
     ok: true,
