@@ -17,6 +17,7 @@ const OWASP_PREVIEW = [
   { code: 'A05', label: 'Injection', desc: 'Form atau kode yang rentan XSS, SQL injection, atau eval()' },
   { code: 'A07', label: 'Authentication', desc: 'Cookie sesi tanpa HttpOnly/SameSite, login tanpa rate limit' },
   { code: 'A08', label: 'Data Integrity', desc: 'CDN tanpa SRI integrity=, deserialisasi tidak aman, & JWT alg none' },
+  { code: 'A09', label: 'Logging & Alerting', desc: 'Kebocoran password/token di console.log/logger & audit gagal login' },
 ];
 
 function formatDateId(dateInput = new Date()) {

@@ -12,6 +12,7 @@ const OWASP_RULES = [
   { code: 'A05', desc: 'Safe probing Reflected/DOM XSS, SQL/NoSQL Injection, & sink kode' },
   { code: 'A07', desc: 'Cookie HttpOnly/SameSite/Secure, form auth, & rate limit login' },
   { code: 'A08', desc: 'Audit SRI integrity= pada aset CDN, unsafe deserialization, & JWT none' },
+  { code: 'A09', desc: 'Deteksi kebocoran password/token di console.log/logger & audit gagal login' },
 ];
 
 export default function NewScanPage() {

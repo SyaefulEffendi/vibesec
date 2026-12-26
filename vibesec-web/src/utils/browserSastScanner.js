@@ -8,6 +8,7 @@
  */
 
 import { analyzeDataIntegrityFiles } from './dataIntegritySast.js';
+import { analyzeLoggingAuditFiles } from './loggingAuditSast.js';
 import { analyzeSupplyChainManifests, LOCKFILE_NAMES } from './supplyChainSast.js';
 
 const IGNORED_DIRS = new Set([
@@ -924,6 +925,14 @@ export function analyzeCollectedProjectFiles({ folderName, files, lockfiles = nu
     stripStringsAndRegex,
   });
   findings.push(...integrityFindings);
+
+  // Audit OWASP A09:2025 — Security Logging and Alerting Failures (kebocoran log sensitif & audit gagal login)
+  const loggingFindings = analyzeLoggingAuditFiles({
+    codeFiles,
+    makeFinding,
+    sliceSafeCodeSnippet,
+  });
+  findings.push(...loggingFindings);
 
   return {
     ok: true,

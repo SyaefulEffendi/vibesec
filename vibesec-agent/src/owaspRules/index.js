@@ -5,6 +5,7 @@ import { runA03InjectionScanner } from './a03InjectionScanner.js';
 import { runA05SecurityMisconfig } from './a05SecurityMisconfig.js';
 import { runA07AuthAndCookieAudit } from './a07AuthAndCookieAudit.js';
 import { runA08DataIntegrityAudit } from './a08DataIntegrityAudit.js';
+import { runA09LoggingAlertingAudit } from './a09LoggingAlertingAudit.js';
 
 /**
  * Orkestrator 5 Modul Aturan OWASP Top 10 (A01, A02, A03, A05, A07) di vibesec-agent.
@@ -91,7 +92,7 @@ export async function runAllOwaspRules({
     {
       code: 'A07',
       label: 'OWASP A07 — Auth Cookie Flags, Form Hygiene & Rate Limit',
-      percent: 92,
+      percent: 86,
       run: () =>
         runA07AuthAndCookieAudit({
           pwSession,
@@ -105,11 +106,22 @@ export async function runAllOwaspRules({
     {
       code: 'A08',
       label: 'OWASP A08:2025 — Software & Data Integrity (SRI & Serialized Data)',
-      percent: 100,
+      percent: 93,
       run: () =>
         runA08DataIntegrityAudit({
           pwSession,
           page,
+          targetUrl,
+          sniffer,
+          onFinding: handleFinding,
+        }),
+    },
+    {
+      code: 'A09',
+      label: 'OWASP A09:2025 — Security Logging & Console Hygiene Audit',
+      percent: 100,
+      run: () =>
+        runA09LoggingAlertingAudit({
           targetUrl,
           sniffer,
           onFinding: handleFinding,

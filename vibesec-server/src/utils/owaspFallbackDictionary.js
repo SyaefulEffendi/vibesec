@@ -379,6 +379,46 @@ export const OWASP_FALLBACK_DICTIONARY = {
       'Pertahankan penggunaan JSON tervalidasi, SRI untuk aset eksternal, serta algoritma tanda tangan JWT yang eksplisit.',
     ai_fix_prompt: null,
   },
+
+  // === OWASP A09:2025 — Security Logging and Alerting Failures (Hybrid DAST + Local SAST) ===
+  'OWASP_A09_BROWSER_CONSOLE_SECRET_LEAK:PERINGATAN': {
+    plain_explanation:
+      'Aplikasi mencetak token autentikasi, API Key, atau kredensial langsung ke Console Browser (console.log/console.error) saat dijalankan. Siapa pun yang membuka DevTools dapat langsung melihat rahasia tersebut.',
+    recommendation:
+      '1. Hapus seluruh console.log debug yang mencetak token, password, atau respons autentikasi. 2. Pastikan data sensitif selalu disensor sebelum dicatat ke log.',
+    ai_fix_prompt:
+      'Hapus semua pemanggilan console.log/console.error di frontend yang mencetak token, API Key, atau kredensial pengguna saat runtime sesuai bukti pada laporan VibeSec. Tunjukkan diff-nya.',
+  },
+  'OWASP_A09_RUNTIME_LOGGING_HYGIENE:LULUS': {
+    plain_explanation:
+      'Pemeriksaan output Console Browser selama pemindaian runtime tidak menemukan kebocoran password, OTP, JWT, maupun API Key.',
+    recommendation:
+      'Tetap hindari meninggalkan console.log debug yang memuat objek pengguna atau header autentikasi sebelum rilis.',
+    ai_fix_prompt: null,
+  },
+  'SAST_A09_SENSITIVE_LOG_EXPOSURE:PERINGATAN': {
+    plain_explanation:
+      'Kode sumber mencetak variabel sensitif (seperti password, OTP, token, API Key, header Authorization/Cookie, atau req.body pada handler autentikasi) ke console/logger. Jika file log diakses pihak tidak berwenang, akun pengguna langsung terancam.',
+    recommendation:
+      '1. Hapus variabel password/token/OTP/secret dari pernyataan console.log atau logger. 2. Catat hanya metadata non-sensitif seperti userId, nama event, timestamp, dan alamat IP.',
+    ai_fix_prompt:
+      'Hapus pencetakan variabel sensitif (password/token/OTP/secret/req.body) dari pernyataan log pada file dan baris yang terdeteksi SAST. Jika log tetap dibutuhkan untuk debugging, catat hanya ID peristiwa non-sensitif tanpa nilai kredensial. Tunjukkan diff-nya.',
+  },
+  'SAST_A09_MISSING_AUTH_FAILURE_LOGGING:INFO': {
+    plain_explanation:
+      'Handler login backend menolak percobaan masuk yang gagal (HTTP 401), tetapi belum mencatat peristiwa kegagalan tersebut di log keamanan server. Tanpa catatan audit, serangan brute-force atau credential stuffing sulit terdeteksi.',
+    recommendation:
+      '1. Tambahkan pencatatan log keamanan (console.warn / logger.warn) pada cabang login gagal dengan mencantumkan IP, timestamp, dan alasan gagal. 2. Jangan pernah mencatat password yang diketik pengguna.',
+    ai_fix_prompt:
+      'Tambahkan logging keamanan terstruktur (mis. console.warn / logger.warn) pada cabang kegagalan login (HTTP 401) di file dan baris yang terdeteksi SAST dengan mencatat timestamp, alamat IP, dan jenis peristiwa tanpa pernah mencetak password atau token pengguna. Tunjukkan diff-nya.',
+  },
+  'SAST_A09_LOGGING_AUDIT:LULUS': {
+    plain_explanation:
+      'Analisis kode lokal (Local SAST) tidak menemukan kebocoran variabel password/token/OTP di pernyataan log dan seluruh handler autentikasi telah memiliki pencatatan yang memadai.',
+    recommendation:
+      'Pertahankan pemisahan ketat antara audit log keamanan dan data rahasia, serta pertimbangkan notifikasi anomali untuk percobaan login gagal berulang.',
+    ai_fix_prompt: null,
+  },
 };
 
 export function getFallbackRemediation(ruleCode, statusBadge) {

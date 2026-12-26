@@ -500,6 +500,7 @@ export async function login(req, res, next) {
     });
 
     if (!user) {
+      console.warn(`[VibeSec Auth] Login gagal (akun tidak ditemukan) ip=${req.ip || 'unknown'}`);
       return sendError(res, {
         status: 401,
         message: 'Email atau password salah.',
@@ -509,6 +510,9 @@ export async function login(req, res, next) {
 
     const passwordValid = await bcrypt.compare(password, user.password_hash);
     if (!passwordValid) {
+      console.warn(
+        `[VibeSec Auth] Login gagal (kredensial tidak cocok) userId=${user.id} ip=${req.ip || 'unknown'}`
+      );
       return sendError(res, {
         status: 401,
         message: 'Email atau password salah.',

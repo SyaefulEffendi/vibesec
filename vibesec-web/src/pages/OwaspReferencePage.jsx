@@ -162,19 +162,24 @@ const OWASP_2025_GUIDE_ITEMS = [
   {
     category: 'A09_LOGGING_ALERTING_FAILURES',
     name: 'Security Logging and Alerting Failures',
-    status: 'TAHAP_INTEGRASI',
-    mode: 'Local SAST (Segera Aktif)',
+    status: 'AKTIF',
+    mode: 'Hybrid · DAST + SAST',
     summary:
-      'Kebocoran data sensitif (password, token, OTP, API key) ke console.log/logger atau ketiadaan pencatatan aktivitas kegagalan autentikasi.',
+      'Kebocoran data sensitif (password, token, OTP, API key, Authorization) ke console.log/logger maupun output Console Browser saat runtime, serta ketiadaan pencatatan kegagalan autentikasi.',
     checks: [
       {
-        rule: 'SAST_A09_SENSITIVE_LOG_EXPOSURE',
+        rule: 'SAST_A09_SENSITIVE_LOG_EXPOSURE · OWASP_A09_BROWSER_CONSOLE_SECRET_LEAK',
         severity: 'MEDIUM (−7)',
-        how: 'Akan memindai pemanggilan console.log/logger yang mencetak variabel password, token, authorization, atau otp secara mentah di kode backend/frontend.',
+        how: 'Memindai console.log/logger/error_log/print yang mencetak variabel password, OTP, token, atau req.body auth di kode lokal serta menyadap pesan console browser saat runtime.',
+      },
+      {
+        rule: 'SAST_A09_MISSING_AUTH_FAILURE_LOGGING',
+        severity: 'INFO (0)',
+        how: 'Memeriksa apakah handler login backend yang mengembalikan HTTP 401 sudah mencatat peristiwa gagal login (audit trail tanpa mencetak password).',
       },
     ],
     fixTip:
-      'Jangan pernah mencetak password, token sesi, atau kode OTP ke log server; catat hanya ID peristiwa, timestamp, dan status kegagalan untuk audit insiden.',
+      'Jangan pernah mencetak password, token sesi, atau OTP ke log/console; catat hanya ID peristiwa, alamat IP, dan status kegagalan login untuk mendeteksi serangan brute-force.',
   },
   {
     category: 'A10_EXCEPTIONAL_CONDITIONS',
@@ -217,8 +222,8 @@ export default function OwaspReferencePage() {
               VibeSec menggabungkan <strong>DAST (Black-Box Runtime)</strong> dan{' '}
               <strong>Local SAST (White-Box Zero-Upload)</strong> yang mengacu pada taksonomi resmi{' '}
               <strong>OWASP Top 10:2025</strong>. Saat ini <strong>{activeCount} kategori</strong>{' '}
-              sudah aktif penuh, 2 kategori otomatis tambahan (A09, A10) masuk tahap integrasi
-              bertahap, dan A06 didokumentasikan sebagai panduan tinjauan desain manual.
+              sudah aktif penuh, 1 kategori otomatis tambahan (A10) masuk tahap integrasi
+              terakhir, dan A06 didokumentasikan sebagai panduan tinjauan desain manual.
             </p>
           </div>
 

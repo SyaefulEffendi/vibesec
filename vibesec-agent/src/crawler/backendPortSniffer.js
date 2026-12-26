@@ -19,8 +19,26 @@ export function attachBackendPortSniffer(page, primaryTargetUrl, { onBackendDete
   const capturedApiEndpoints = new Map(); // "METHOD url" -> metadata
   const capturedQueryUrls = new Set();
   const capturedSetCookies = []; // { url, origin, pathname, header }
+  const capturedConsoleLogs = []; // { type, text, url, phase }
 
   let currentPhase = 'PRE_AUTH';
+
+  // Tangkap pesan console browser untuk audit OWASP A09:2025 (kebocoran secret/password di console.log)
+  page.on('console', (msg) => {
+    try {
+      if (capturedConsoleLogs.length >= 120) return;
+      const text = String(msg.text() || '').trim();
+      if (!text) return;
+      capturedConsoleLogs.push({
+        type: msg.type(),
+        text: text.slice(0, 800),
+        url: page.url() || primaryTargetUrl,
+        phase: currentPhase,
+      });
+    } catch {
+      // Abaikan pesan console yang tidak dapat dibaca
+    }
+  });
 
   page.on('response', async (response) => {
     try {
@@ -144,6 +162,9 @@ export function attachBackendPortSniffer(page, primaryTargetUrl, { onBackendDete
     },
     getCapturedSetCookies() {
       return capturedSetCookies;
+    },
+    getCapturedConsoleLogs() {
+      return capturedConsoleLogs;
     },
   };
 }
